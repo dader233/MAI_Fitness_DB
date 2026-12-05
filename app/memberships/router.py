@@ -1,3 +1,160 @@
+from typing import Literal
+
 from fastapi import APIRouter
 
-router = APIRouter(prefix="/memberships", tags=["Абонементы"])
+from app.api_errors import CONFLICT, NOT_FOUND
+from app.api_types import Limit, Offset, Order, RecordId, Search
+from app.db.db_types import DbRow
+from app.db.queries import fetch_page, fetch_record
+from app.memberships.schemas import Client, ClientInput, Plan, PlanInput, Profile, ProfileInput
+
+router = APIRouter(tags=["Абонементы"])
+
+
+@router.post("/clients", response_model=Client, status_code=201, responses=CONFLICT)
+def create_client(body: ClientInput) -> DbRow:
+    return fetch_record("""
+        INSERT INTO clients (first_name, last_name, birth_date, phone, email)
+        VALUES (%(first_name)s, %(last_name)s, %(birth_date)s, %(phone)s, %(email)s)
+        RETURNING *
+    """, body.model_dump())
+
+
+@router.get("/clients", response_model=list[Client])
+def list_clients(
+        last_name: Search | None = None,
+        sort: Literal["client_id", "last_name", "registered_at"] = "client_id",
+        order: Order = "asc",
+        limit: Limit = 20,
+        offset: Offset = 0,
+) -> list[DbRow]:
+    return fetch_page("""
+        SELECT * FROM clients
+        WHERE last_name ILIKE '%%' || %(last_name)s || '%%'
+        ORDER BY {sort} {direction}, {key} ASC
+        LIMIT %(limit)s OFFSET %(offset)s
+    """, {"last_name": last_name}, sort, order, "client_id", limit, offset)
+
+
+@router.get("/clients/{client_id}", response_model=Client, responses=NOT_FOUND)
+def get_client(client_id: RecordId) -> DbRow:
+    return fetch_record("SELECT * FROM clients WHERE client_id = %s", (client_id,))
+
+
+@router.put("/clients/{client_id}", response_model=Client, responses={**NOT_FOUND, **CONFLICT})
+def update_client(client_id: RecordId, body: ClientInput) -> DbRow:
+    return fetch_record("""
+        UPDATE clients
+        SET first_name = %(first_name)s, last_name = %(last_name)s, birth_date = %(birth_date)s,
+            phone = %(phone)s, email = %(email)s
+        WHERE client_id = %(client_id)s
+        RETURNING *
+    """, {**body.model_dump(), "client_id": client_id})
+
+
+@router.delete("/clients/{client_id}", status_code=204, responses={**NOT_FOUND, **CONFLICT})
+def delete_client(client_id: RecordId) -> None:
+    fetch_record("DELETE FROM clients WHERE client_id = %s RETURNING client_id", (client_id,))
+
+
+@router.post("/client-profiles/{client_id}", response_model=Profile, status_code=201,
+             responses={**NOT_FOUND, **CONFLICT})
+def create_profile(client_id: RecordId, body: ProfileInput) -> DbRow:
+    return fetch_record("""
+        INSERT INTO client_profiles (client_id, height, weight, fitness_goal, fitness_level)
+        SELECT client_id, %(height)s, %(weight)s, %(fitness_goal)s, %(fitness_level)s
+        FROM clients WHERE client_id = %(client_id)s
+        RETURNING *
+    """, {**body.model_dump(), "client_id": client_id}, "Клиент не найден")
+
+
+@router.get("/client-profiles", response_model=list[Profile])
+def list_profiles(
+        fitness_level: Search | None = None,
+        sort: Literal["client_id", "updated_at"] = "client_id",
+        order: Order = "asc",
+        limit: Limit = 20,
+        offset: Offset = 0,
+) -> list[DbRow]:
+    return fetch_page("""
+        SELECT * FROM client_profiles
+        WHERE (%(fitness_level)s::text IS NULL OR lower(fitness_level) = lower(%(fitness_level)s))
+        ORDER BY {sort} {direction}, {key} ASC
+        LIMIT %(limit)s OFFSET %(offset)s
+    """, {"fitness_level": fitness_level}, sort, order, "client_id", limit, offset)
+
+
+@router.get("/client-profiles/{client_id}", response_model=Profile, responses=NOT_FOUND)
+def get_profile(client_id: RecordId) -> DbRow:
+    return fetch_record("SELECT * FROM client_profiles WHERE client_id = %s", (client_id,))
+
+
+@router.put("/client-profiles/{client_id}", response_model=Profile, responses=NOT_FOUND)
+def update_profile(client_id: RecordId, body: ProfileInput) -> DbRow:
+    return fetch_record("""
+        UPDATE client_profiles
+        SET height = %(height)s, weight = %(weight)s, fitness_goal = %(fitness_goal)s,
+            fitness_level = %(fitness_level)s, updated_at = now()
+        WHERE client_id = %(client_id)s
+        RETURNING *
+    """, {**body.model_dump(), "client_id": client_id})
+
+
+@router.delete("/client-profiles/{client_id}", status_code=204, responses=NOT_FOUND)
+def delete_profile(client_id: RecordId) -> None:
+    fetch_record("DELETE FROM client_profiles WHERE client_id = %s RETURNING client_id", (client_id,))
+
+
+@router.post("/membership-plans", response_model=Plan, status_code=201, responses=CONFLICT)
+def create_plan(body: PlanInput) -> DbRow:
+    return fetch_record("""
+        INSERT INTO membership_plans (name, description, price, duration_days, visit_limit)
+        VALUES (%(name)s, %(description)s, %(price)s, %(duration_days)s, %(visit_limit)s)
+        RETURNING *
+    """, body.model_dump())
+
+
+@router.get("/membership-plans", response_model=list[Plan])
+def list_plans(
+        name: Search | None = None,
+        is_active: bool | None = None,
+        sort: Literal["plan_id", "name", "price", "duration_days"] = "plan_id",
+        order: Order = "asc",
+        limit: Limit = 20,
+        offset: Offset = 0,
+) -> list[DbRow]:
+    return fetch_page("""
+        SELECT * FROM membership_plans
+        WHERE name ILIKE '%%' || %(name)s || '%%'
+          AND is_active = %(is_active)s
+        ORDER BY {sort} {direction}, {key} ASC
+        LIMIT %(limit)s OFFSET %(offset)s
+    """, {"name": name, "is_active": is_active}, sort, order, "plan_id", limit, offset)
+
+
+@router.get("/membership-plans/{plan_id}", response_model=Plan, responses=NOT_FOUND)
+def get_plan(plan_id: RecordId) -> DbRow:
+    return fetch_record("SELECT * FROM membership_plans WHERE plan_id = %s", (plan_id,))
+
+
+@router.put("/membership-plans/{plan_id}", response_model=Plan, responses={**NOT_FOUND, **CONFLICT})
+def update_plan(plan_id: RecordId, body: PlanInput) -> DbRow:
+    return fetch_record("""
+        UPDATE membership_plans
+        SET name = %(name)s, description = %(description)s, price = %(price)s,
+            duration_days = %(duration_days)s, visit_limit = %(visit_limit)s
+        WHERE plan_id = %(plan_id)s
+        RETURNING *
+    """, {**body.model_dump(), "plan_id": plan_id})
+
+
+@router.delete(
+    "/membership-plans/{plan_id}",
+    status_code=204,
+    responses=NOT_FOUND,
+    description="Деактивировать тариф с сохранением записи и связанных абонементов.",
+)
+def deactivate_plan(plan_id: RecordId) -> None:
+    fetch_record("""
+        UPDATE membership_plans SET is_active = false WHERE plan_id = %s RETURNING plan_id
+    """, (plan_id,))

@@ -1,9 +1,10 @@
 import os
+from typing import Any
 
 import psycopg
 
 
-def connect():
+def connect() -> psycopg.Connection[tuple[Any, ...]]:
     return psycopg.connect(
         host=os.environ["DB_HOST"],
         dbname=os.environ["DB_NAME"],
