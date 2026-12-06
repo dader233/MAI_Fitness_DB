@@ -272,6 +272,7 @@ class SchedulingApiTest(unittest.TestCase):
             "/scheduling/activity-types",
             "/scheduling/halls",
             "/scheduling/sessions",
+            "/scheduling/sessions/{session_id}/cancel",
             "/scheduling/bookings",
             "/scheduling/bookings/{booking_id}/cancel",
             "/scheduling/trainers/{trainer_id}/activity-types/{activity_type_id}",

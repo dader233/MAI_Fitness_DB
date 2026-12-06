@@ -173,6 +173,12 @@ class BookingCreateTest(unittest.TestCase):
                     "DELETE FROM bookings WHERE membership_id = %s",
                     (membership_id,),
                 )
+            if self.membership_ids:
+                connection.execute("""
+                    DELETE FROM booking_audit
+                    WHERE (COALESCE(new_data, old_data) ->> 'membership_id')::bigint
+                        = ANY(%s)
+                """, (self.membership_ids,))
             if self.session_id is not None:
                 connection.execute(
                     "DELETE FROM sessions WHERE session_id = %s",
@@ -326,6 +332,40 @@ class BookingCreateTest(unittest.TestCase):
         )
         self.assert_response(response, 404)
         self.assertIn("не найдена", response.json()["detail"])
+
+    def test_cancel_session_endpoint(self):
+        self.assert_response(self.client.post("/scheduling/bookings", json={
+            "membership_id": self.membership_ids[0],
+            "session_id": self.session_id,
+        }), 201)
+
+        response = self.client.post(
+            f"/scheduling/sessions/{self.session_id}/cancel"
+        )
+        self.assert_response(response, 200)
+        self.assertEqual(response.json()["status"], "cancelled")
+
+        with connect_to_database(admin=True) as connection:
+            statuses = connection.execute("""
+                SELECT status
+                FROM bookings
+                WHERE session_id = %s
+                ORDER BY booking_id
+            """, (self.session_id,)).fetchall()
+        self.assertEqual(
+            [status[0] for status in statuses],
+            ["cancelled"],
+        )
+
+        response = self.client.post(
+            f"/scheduling/sessions/{self.session_id}/cancel"
+        )
+        self.assert_response(response, 200)
+
+        response = self.client.post(
+            "/scheduling/sessions/9223372036854775807/cancel"
+        )
+        self.assert_response(response, 404)
 
     def test_without_lock_can_overbook(self):
         count_barrier = threading.Barrier(2)

@@ -99,3 +99,13 @@ def cancel_booking_record(connection: Connection, booking_id: int) -> DbRow:
             WHERE booking_id = %s
             RETURNING *
         """, (booking_id,)).fetchone()
+
+
+def cancel_session_record(connection: Connection, session_id: int) -> DbRow:
+    with connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute("SELECT cancel_session(%s)", (session_id,))
+        return cursor.execute("""
+            SELECT *
+            FROM sessions
+            WHERE session_id = %s
+        """, (session_id,)).fetchone()

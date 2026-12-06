@@ -8,7 +8,11 @@ from app.api_types import Limit, Offset, Order, RecordId, Search
 from app.db import connect
 from app.db.db_types import DbRow
 from app.db.queries import fetch_all, fetch_page, fetch_record, fetch_one
-from app.scheduling.bookings import cancel_booking_record, create_booking_record
+from app.scheduling.bookings import (
+    cancel_booking_record,
+    cancel_session_record,
+    create_booking_record,
+)
 from app.scheduling.schemas import (
     ActivityType,
     ActivityTypeInput,
@@ -436,3 +440,14 @@ def create_booking(body: BookingInput) -> DbRow:
 def cancel_booking(booking_id: RecordId) -> DbRow:
     with connect() as connection:
         return cancel_booking_record(connection, booking_id)
+
+
+@router.post(
+    "/sessions/{session_id}/cancel",
+    response_model=Session,
+    responses={**NOT_FOUND, **CONFLICT},
+    description="Отменить занятие и связанные подтверждённые брони.",
+)
+def cancel_session(session_id: RecordId) -> DbRow:
+    with connect() as connection:
+        return cancel_session_record(connection, session_id)

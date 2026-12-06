@@ -6,7 +6,9 @@ from uuid import uuid4
 import psycopg
 from psycopg.errors import (
     CheckViolation,
+    DivisionByZero,
     ForeignKeyViolation,
+    RaiseException,
     RestrictViolation,
     UniqueViolation,
 )
@@ -124,6 +126,22 @@ class SchedulingSchemaTest(unittest.TestCase):
             self.cursor.execute(query, params)
         self.cursor.execute("ROLLBACK TO SAVEPOINT expected_error")
 
+    def create_membership(self):
+        self.cursor.execute("""
+            INSERT INTO memberships (
+                client_id, plan_id, start_date, end_date,
+                purchased_price, granted_visit_limit
+            )
+            VALUES (%s, %s, %s, %s, 1000, 10)
+            RETURNING membership_id
+        """, (
+            self.client_id,
+            self.plan_id,
+            date.today(),
+            date.today() + timedelta(days=30),
+        ))
+        return self.cursor.fetchone()[0]
+
     def test_scheduling_tables_exist(self):
         self.cursor.execute("""
             SELECT table_name
@@ -139,6 +157,7 @@ class SchedulingSchemaTest(unittest.TestCase):
             "halls",
             "sessions",
             "bookings",
+            "booking_audit",
         }.issubset(tables))
 
     def test_trainer_activity_link_references_activity_types(self):
@@ -213,6 +232,121 @@ class SchedulingSchemaTest(unittest.TestCase):
             RestrictViolation,
             "DELETE FROM halls WHERE hall_id = %s",
             (self.hall_id,),
+        )
+
+    def test_booking_audit_stores_old_and_new_values(self):
+        self.cursor.execute("""
+            INSERT INTO bookings (membership_id, session_id)
+            VALUES (%s, %s)
+            RETURNING booking_id
+        """, (self.membership_id, self.session_id))
+        booking_id = self.cursor.fetchone()[0]
+
+        self.cursor.execute("""
+            UPDATE bookings
+            SET status = 'cancelled'
+            WHERE booking_id = %s
+        """, (booking_id,))
+        self.cursor.execute(
+            "DELETE FROM bookings WHERE booking_id = %s",
+            (booking_id,),
+        )
+
+        self.cursor.execute("""
+            SELECT operation, changed_at, old_data, new_data
+            FROM booking_audit
+            WHERE booking_id = %s
+            ORDER BY booking_audit_id
+        """, (booking_id,))
+        audit = self.cursor.fetchall()
+
+        self.assertEqual(
+            [row[0] for row in audit],
+            ["INSERT", "UPDATE", "DELETE"],
+        )
+        self.assertTrue(all(row[1] is not None for row in audit))
+        self.assertIsNone(audit[0][2])
+        self.assertEqual(audit[0][3]["status"], "confirmed")
+        self.assertEqual(audit[1][2]["status"], "confirmed")
+        self.assertEqual(audit[1][3]["status"], "cancelled")
+        self.assertEqual(audit[2][2]["status"], "cancelled")
+        self.assertIsNone(audit[2][3])
+
+    def test_cancel_session_updates_bookings_and_audit(self):
+        second_membership_id = self.create_membership()
+        self.cursor.execute("""
+            INSERT INTO bookings (membership_id, session_id)
+            VALUES (%s, %s), (%s, %s)
+            RETURNING booking_id
+        """, (
+            self.membership_id,
+            self.session_id,
+            second_membership_id,
+            self.session_id,
+        ))
+        booking_ids = [row[0] for row in self.cursor.fetchall()]
+
+        self.cursor.execute("SELECT cancel_session(%s)", (self.session_id,))
+
+        self.cursor.execute(
+            "SELECT status FROM sessions WHERE session_id = %s",
+            (self.session_id,),
+        )
+        self.assertEqual(self.cursor.fetchone()[0], "cancelled")
+        self.cursor.execute("""
+            SELECT status
+            FROM bookings
+            WHERE session_id = %s
+            ORDER BY booking_id
+        """, (self.session_id,))
+        self.assertEqual(
+            [row[0] for row in self.cursor.fetchall()],
+            ["cancelled", "cancelled"],
+        )
+        self.cursor.execute("""
+            SELECT count(*)
+            FROM booking_audit
+            WHERE booking_id = ANY(%s)
+              AND operation = 'UPDATE'
+              AND new_data ->> 'status' = 'cancelled'
+        """, (booking_ids,))
+        self.assertEqual(self.cursor.fetchone()[0], 2)
+
+    def test_cancel_session_rolls_back_after_later_error(self):
+        self.cursor.execute("""
+            INSERT INTO bookings (membership_id, session_id)
+            VALUES (%s, %s)
+        """, (self.membership_id, self.session_id))
+        self.cursor.execute("SAVEPOINT before_cancel_failure")
+
+        with self.assertRaises(DivisionByZero):
+            self.cursor.execute("SELECT cancel_session(%s)", (self.session_id,))
+            self.cursor.execute("SELECT 1 / 0")
+
+        self.cursor.execute("ROLLBACK TO SAVEPOINT before_cancel_failure")
+        self.cursor.execute(
+            "SELECT status FROM sessions WHERE session_id = %s",
+            (self.session_id,),
+        )
+        self.assertEqual(self.cursor.fetchone()[0], "scheduled")
+        self.cursor.execute("""
+            SELECT status
+            FROM bookings
+            WHERE membership_id = %s AND session_id = %s
+        """, (self.membership_id, self.session_id))
+        self.assertEqual(self.cursor.fetchone()[0], "confirmed")
+
+    def test_completed_session_cannot_be_cancelled(self):
+        self.cursor.execute("""
+            UPDATE sessions
+            SET status = 'completed'
+            WHERE session_id = %s
+        """, (self.session_id,))
+
+        self.assert_database_error(
+            RaiseException,
+            "SELECT cancel_session(%s)",
+            (self.session_id,),
         )
 
 
