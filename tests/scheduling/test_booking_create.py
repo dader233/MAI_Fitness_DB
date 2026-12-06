@@ -1,13 +1,16 @@
 import os
+import threading
 import unittest
 from datetime import date, datetime, time, timedelta, timezone
 from uuid import uuid4
 
 import psycopg
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 from psycopg import sql
 
 from app.main import app
+from app.scheduling.bookings import create_booking_record
 
 
 def connect_to_database(admin=False):
@@ -323,6 +326,106 @@ class BookingCreateTest(unittest.TestCase):
         )
         self.assert_response(response, 404)
         self.assertIn("не найдена", response.json()["detail"])
+
+    def test_without_lock_can_overbook(self):
+        count_barrier = threading.Barrier(2)
+        insert_barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def book_without_lock(membership_id):
+            try:
+                with connect_to_database() as connection:
+                    occupied = connection.execute("""
+                        SELECT count(*)
+                        FROM bookings
+                        WHERE session_id = %s AND status = 'confirmed'
+                    """, (self.session_id,)).fetchone()[0]
+                    count_barrier.wait(timeout=5)
+                    booking_id = connection.execute("""
+                        INSERT INTO bookings (membership_id, session_id)
+                        VALUES (%s, %s)
+                        RETURNING booking_id
+                    """, (membership_id, self.session_id)).fetchone()[0]
+                    insert_barrier.wait(timeout=5)
+                    results.append((booking_id, occupied))
+            except Exception as error:
+                errors.append(error)
+
+        threads = [
+            threading.Thread(
+                target=book_without_lock,
+                args=(membership_id,),
+            )
+            for membership_id in self.membership_ids
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+
+        self.assertEqual(errors, [])
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertEqual(len(results), 2)
+        self.assertEqual({occupied for _, occupied in results}, {0})
+
+        with connect_to_database(admin=True) as connection:
+            occupied = connection.execute("""
+                SELECT count(*)
+                FROM bookings
+                WHERE session_id = %s AND status = 'confirmed'
+            """, (self.session_id,)).fetchone()[0]
+        self.assertEqual(occupied, 2)
+
+    def test_concurrent_booking_allows_only_one(self):
+        start_barrier = threading.Barrier(2)
+        results = []
+        errors = []
+
+        def book(membership_id):
+            try:
+                with connect_to_database() as connection:
+                    start_barrier.wait(timeout=5)
+                    try:
+                        booking = create_booking_record(
+                            connection,
+                            membership_id,
+                            self.session_id,
+                        )
+                    except HTTPException as error:
+                        results.append(("error", error.status_code, error.detail))
+                        return
+                    results.append(("ok", booking["booking_id"]))
+            except Exception as error:
+                errors.append(error)
+
+        threads = [
+            threading.Thread(target=book, args=(membership_id,))
+            for membership_id in self.membership_ids
+        ]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=10)
+
+        self.assertEqual(errors, [])
+        self.assertFalse(any(thread.is_alive() for thread in threads))
+        self.assertEqual(len(results), 2)
+        self.assertEqual(
+            sorted(result[0] for result in results),
+            ["error", "ok"],
+        )
+        conflict = next(result for result in results if result[0] == "error")
+        self.assertEqual(conflict[1], 409)
+        self.assertIn("Свободных мест нет", conflict[2])
+
+        with connect_to_database(admin=True) as connection:
+            occupied = connection.execute("""
+                SELECT count(*)
+                FROM bookings
+                WHERE session_id = %s AND status = 'confirmed'
+            """, (self.session_id,)).fetchone()[0]
+        self.assertEqual(occupied, 1)
 
 
 if __name__ == "__main__":
