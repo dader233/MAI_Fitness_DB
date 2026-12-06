@@ -124,3 +124,14 @@ class Purchase(BaseModel):
 
     membership: Membership
     payment: Payment
+
+
+class VisitInput(BaseModel):
+    membership_id: int = Field(gt=0, le=BIGINT_MAX, examples=[1])
+
+
+class Visit(BaseModel):
+    visit_id: int
+    membership_id: int
+    check_in: datetime
+    check_out: datetime | None
