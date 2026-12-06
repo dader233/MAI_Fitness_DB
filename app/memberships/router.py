@@ -1,12 +1,19 @@
+from datetime import timedelta
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
+from psycopg import IsolationLevel
+from psycopg.rows import dict_row
 
 from app.api_errors import CONFLICT, NOT_FOUND
 from app.api_types import Limit, Offset, Order, RecordId, Search
+from app.db import connect
 from app.db.db_types import DbRow
 from app.db.queries import fetch_page, fetch_record
-from app.memberships.schemas import Client, ClientInput, Plan, PlanInput, Profile, ProfileInput
+from app.memberships.schemas import (
+    Client, ClientInput, Membership, Payment, Plan, PlanInput, Profile, ProfileInput, Purchase, PurchaseInput,
+    Visit, VisitInput,
+)
 
 router = APIRouter(tags=["Абонементы"])
 
@@ -158,3 +165,105 @@ def deactivate_plan(plan_id: RecordId) -> None:
     fetch_record("""
         UPDATE membership_plans SET is_active = false WHERE plan_id = %s RETURNING plan_id
     """, (plan_id,))
+
+
+@router.post(
+    "/memberships/purchase",
+    response_model=Purchase,
+    status_code=201,
+    summary="Купить абонемент и зарегистрировать оплату",
+    description=(
+        "Абонемент действует с даты покупки по Москве. Обе границы срока включены. "
+        "Ответ содержит абонемент с условиями на момент покупки и запись об успешной оплате."
+    ),
+    responses={**NOT_FOUND, 409: {"description": "Тариф неактивен или нарушена связь с другой записью"}},
+)
+def purchase_membership(body: PurchaseInput) -> Purchase:
+    with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        plan = cursor.execute("""
+            SELECT price, duration_days, visit_limit, is_active,
+                   (now() AT TIME ZONE 'Europe/Moscow')::date AS start_date
+            FROM membership_plans WHERE plan_id = %s
+            FOR SHARE
+        """, (body.plan_id,)).fetchone()
+        if plan is None:
+            raise HTTPException(status_code=404, detail="Тариф не найден")
+        if not plan["is_active"]:
+            raise HTTPException(status_code=409, detail="Тариф неактивен")
+
+        start_date = plan["start_date"]
+        try:
+            end_date = start_date + timedelta(days=plan["duration_days"] - 1)
+        except OverflowError as error:
+            raise HTTPException(status_code=422, detail="Слишком большой срок абонемента") from error
+
+        membership_row = cursor.execute("""
+            INSERT INTO memberships (client_id, plan_id, start_date, end_date, purchased_price, granted_visit_limit)
+            SELECT client_id, %s, %s, %s, %s, %s
+            FROM clients WHERE client_id = %s
+            RETURNING *
+        """, (body.plan_id, start_date, end_date, plan["price"], plan["visit_limit"], body.client_id)).fetchone()
+        if membership_row is None:
+            raise HTTPException(status_code=404, detail="Клиент не найден")
+        membership = Membership.model_validate(membership_row)
+
+        payment_row = cursor.execute("""
+            INSERT INTO payments (membership_id, amount, payment_method, status)
+            VALUES (%s, %s, %s, 'succeeded')
+            RETURNING *
+        """, (membership.membership_id, membership.purchased_price, body.payment_method)).fetchone()
+        return Purchase(membership=membership, payment=Payment.model_validate(payment_row))
+
+
+@router.post(
+    "/visits/check-in",
+    response_model=Visit,
+    status_code=201,
+    summary="Зарегистрировать вход",
+    responses={
+        404: {"description": "Абонемент не найден"},
+        409: {"description": "Абонемент недоступен, лимит исчерпан или уже есть открытое посещение"},
+    },
+)
+def check_in(body: VisitInput) -> Visit:
+    with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
+        connection.isolation_level = IsolationLevel.READ_COMMITTED
+        membership = cursor.execute("""
+            SELECT granted_visit_limit FROM memberships
+            WHERE membership_id = %s
+            FOR UPDATE
+        """, (body.membership_id,)).fetchone()
+        if membership is None:
+            raise HTTPException(status_code=404, detail="Абонемент не найден")
+
+        cursor.execute("SELECT check_membership_for_session(%s, now())", (body.membership_id,))
+        visit_counts = cursor.execute("""
+            SELECT count(*) AS total, count(*) FILTER (WHERE check_out IS NULL) AS open
+            FROM visits WHERE membership_id = %s
+        """, (body.membership_id,)).fetchone()
+        if visit_counts["open"] > 0:
+            raise HTTPException(status_code=409, detail="По абонементу уже есть открытое посещение")
+
+        visit_limit = membership["granted_visit_limit"]
+        if visit_limit is not None and visit_counts["total"] >= visit_limit:
+            raise HTTPException(status_code=409, detail="Лимит посещений исчерпан")
+
+        visit = cursor.execute("""
+            INSERT INTO visits (membership_id) VALUES (%s)
+            RETURNING visit_id, membership_id, check_in, check_out
+        """, (body.membership_id,)).fetchone()
+        return Visit.model_validate(visit)
+
+
+@router.post(
+    "/visits/check-out",
+    response_model=Visit,
+    summary="Закрыть посещение",
+    responses={404: {"description": "Открытое посещение не найдено"}},
+)
+def check_out(body: VisitInput) -> DbRow:
+    return fetch_record("""
+        UPDATE visits SET check_out = clock_timestamp()
+        WHERE membership_id = %s AND check_out IS NULL
+        RETURNING visit_id, membership_id, check_in, check_out
+    """, (body.membership_id,), "Открытое посещение не найдено")
