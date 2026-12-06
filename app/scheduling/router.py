@@ -8,7 +8,7 @@ from app.api_types import Limit, Offset, Order, RecordId, Search
 from app.db import connect
 from app.db.db_types import DbRow
 from app.db.queries import fetch_all, fetch_page, fetch_record, fetch_one
-from app.scheduling.bookings import create_booking_record
+from app.scheduling.bookings import cancel_booking_record, create_booking_record
 from app.scheduling.schemas import (
     ActivityType,
     ActivityTypeInput,
@@ -425,3 +425,14 @@ def create_booking(body: BookingInput) -> DbRow:
             body.membership_id,
             body.session_id,
         )
+
+
+@router.post(
+    "/bookings/{booking_id}/cancel",
+    response_model=Booking,
+    responses=NOT_FOUND,
+    description="Отменить подтверждённую бронь и освободить место.",
+)
+def cancel_booking(booking_id: RecordId) -> DbRow:
+    with connect() as connection:
+        return cancel_booking_record(connection, booking_id)

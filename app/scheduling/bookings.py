@@ -63,3 +63,39 @@ def create_booking_record(
             VALUES (%s, %s)
             RETURNING *
         """, (membership_id, session_id)).fetchone()
+
+
+def cancel_booking_record(connection: Connection, booking_id: int) -> DbRow:
+    with connection.cursor(row_factory=dict_row) as cursor:
+        booking = cursor.execute("""
+            SELECT booking_id, session_id
+            FROM bookings
+            WHERE booking_id = %s
+        """, (booking_id,)).fetchone()
+        if booking is None:
+            raise HTTPException(status_code=404, detail="Бронь не найдена")
+
+        cursor.execute("""
+            SELECT session_id
+            FROM sessions
+            WHERE session_id = %s
+            FOR UPDATE
+        """, (booking["session_id"],))
+
+        booking = cursor.execute("""
+            SELECT *
+            FROM bookings
+            WHERE booking_id = %s
+            FOR UPDATE
+        """, (booking_id,)).fetchone()
+        if booking is None:
+            raise HTTPException(status_code=404, detail="Бронь не найдена")
+        if booking["status"] == "cancelled":
+            return booking
+
+        return cursor.execute("""
+            UPDATE bookings
+            SET status = 'cancelled'
+            WHERE booking_id = %s
+            RETURNING *
+        """, (booking_id,)).fetchone()

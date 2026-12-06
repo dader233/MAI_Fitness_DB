@@ -271,6 +271,59 @@ class BookingCreateTest(unittest.TestCase):
         self.assert_response(response, 409)
         self.assertIn("недоступно", response.json()["detail"])
 
+    def test_cancel_releases_seat_and_is_idempotent(self):
+        response = self.client.post("/scheduling/bookings", json={
+            "membership_id": self.membership_ids[0],
+            "session_id": self.session_id,
+        })
+        self.assert_response(response, 201)
+        booking_id = response.json()["booking_id"]
+
+        response = self.client.post(
+            f"/scheduling/bookings/{booking_id}/cancel"
+        )
+        self.assert_response(response, 200)
+        self.assertEqual(response.json()["status"], "cancelled")
+
+        response = self.client.post(
+            f"/scheduling/bookings/{booking_id}/cancel"
+        )
+        self.assert_response(response, 200)
+        self.assertEqual(response.json()["status"], "cancelled")
+
+        response = self.client.post("/scheduling/bookings", json={
+            "membership_id": self.membership_ids[1],
+            "session_id": self.session_id,
+        })
+        self.assert_response(response, 201)
+
+    def test_cancelled_booking_is_reactivated(self):
+        response = self.client.post("/scheduling/bookings", json={
+            "membership_id": self.membership_ids[0],
+            "session_id": self.session_id,
+        })
+        self.assert_response(response, 201)
+        booking_id = response.json()["booking_id"]
+
+        self.assert_response(self.client.post(
+            f"/scheduling/bookings/{booking_id}/cancel"
+        ), 200)
+
+        response = self.client.post("/scheduling/bookings", json={
+            "membership_id": self.membership_ids[0],
+            "session_id": self.session_id,
+        })
+        self.assert_response(response, 201)
+        self.assertEqual(response.json()["booking_id"], booking_id)
+        self.assertEqual(response.json()["status"], "confirmed")
+
+    def test_cancel_unknown_booking_returns_not_found(self):
+        response = self.client.post(
+            "/scheduling/bookings/9223372036854775807/cancel"
+        )
+        self.assert_response(response, 404)
+        self.assertIn("не найдена", response.json()["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

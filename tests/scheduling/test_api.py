@@ -273,6 +273,7 @@ class SchedulingApiTest(unittest.TestCase):
             "/scheduling/halls",
             "/scheduling/sessions",
             "/scheduling/bookings",
+            "/scheduling/bookings/{booking_id}/cancel",
             "/scheduling/trainers/{trainer_id}/activity-types/{activity_type_id}",
         ):
             self.assertIn(path, paths)
