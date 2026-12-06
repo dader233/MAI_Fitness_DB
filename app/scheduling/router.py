@@ -5,11 +5,15 @@ from fastapi import APIRouter, HTTPException
 
 from app.api_errors import CONFLICT, NOT_FOUND
 from app.api_types import Limit, Offset, Order, RecordId, Search
+from app.db import connect
 from app.db.db_types import DbRow
 from app.db.queries import fetch_all, fetch_page, fetch_record, fetch_one
+from app.scheduling.bookings import create_booking_record
 from app.scheduling.schemas import (
     ActivityType,
     ActivityTypeInput,
+    Booking,
+    BookingInput,
     Hall,
     HallInput,
     Session,
@@ -406,3 +410,18 @@ def delete_session(session_id: RecordId) -> None:
         WHERE session_id = %s
         RETURNING session_id
     """, (session_id,))
+
+
+@router.post(
+    "/bookings",
+    response_model=Booking,
+    status_code=201,
+    responses={**NOT_FOUND, **CONFLICT},
+)
+def create_booking(body: BookingInput) -> DbRow:
+    with connect() as connection:
+        return create_booking_record(
+            connection,
+            body.membership_id,
+            body.session_id,
+        )

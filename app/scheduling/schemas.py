@@ -13,6 +13,7 @@ Description = str | None
 DbId = Annotated[int, Field(gt=0, le=BIGINT_MAX)]
 PositiveInteger = Annotated[int, Field(gt=0, le=INTEGER_MAX)]
 SessionStatus = Literal["scheduled", "cancelled", "completed"]
+BookingStatus = Literal["confirmed", "cancelled"]
 
 
 class TrainerInput(BaseModel):
@@ -90,3 +91,16 @@ class Session(BaseModel):
     end_time: datetime
     max_participants: int
     status: SessionStatus
+
+
+class BookingInput(BaseModel):
+    membership_id: DbId
+    session_id: DbId
+
+
+class Booking(BaseModel):
+    booking_id: int
+    membership_id: int
+    session_id: int
+    booked_at: datetime
+    status: BookingStatus
