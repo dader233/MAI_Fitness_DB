@@ -135,3 +135,38 @@ class Visit(BaseModel):
     membership_id: int
     check_in: datetime
     check_out: datetime | None
+
+
+class CurrentMembership(BaseModel):
+    client_id: int
+    first_name: str
+    last_name: str
+    membership_id: int | None
+    plan_id: int | None
+    start_date: date | None
+    end_date: date | None
+
+
+class MembershipWithoutVisits(BaseModel):
+    membership_id: int
+    client_id: int
+    plan_id: int
+    start_date: date
+    end_date: date
+    status: str
+
+
+class MonthlyRevenue(BaseModel):
+    plan_id: int
+    plan_name: str
+    month: date
+    revenue: Decimal
+    previous_revenue: Decimal | None = Field(description="Выручка предыдущего месяца в выборке по тарифу")
+    revenue_change: Decimal | None
+
+
+class FrequentClient(BaseModel):
+    client_id: int
+    first_name: str
+    last_name: str
+    visit_count: int

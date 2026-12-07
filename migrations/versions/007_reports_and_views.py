@@ -4,8 +4,8 @@ from alembic import op
 from psycopg.sql import Identifier
 
 
-revision = "005_reports_and_views"
-down_revision = "004_session_cancellation_audit"
+revision = "007_reports_and_views"
+down_revision = "006_session_cancellation_audit"
 
 
 def upgrade():
