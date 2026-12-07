@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -529,13 +529,15 @@ def cancel_session(session_id: RecordId) -> DbRow:
 def hall_weekly_load_report(
         week_from: date | None = None,
         week_to: date | None = None,
+        limit: Limit = 20,
+        offset: Offset = 0,
 ) -> list[DbRow]:
     if week_from is not None and week_to is not None and week_from > week_to:
         raise HTTPException(
             status_code=422,
             detail="Начало периода позже окончания",
         )
-    return get_hall_weekly_load(week_from, week_to)
+    return get_hall_weekly_load(week_from, week_to, limit, offset)
 
 
 @router.post(
@@ -554,12 +556,18 @@ def refresh_hall_load() -> dict[str, str]:
     tags=["Расписание"],
 )
 def trainer_rating_report(
-        start_from: datetime,
-        start_to: datetime,
+        start_from: datetime = datetime.fromisoformat("2025-12-08T00:00:00+03:00"),
+        start_to: datetime = datetime.fromisoformat("2026-01-05T00:00:00+03:00"),
+        limit: Limit = 20,
+        offset: Offset = 0,
 ) -> list[DbRow]:
+    if start_from.tzinfo is None:
+        start_from = start_from.replace(tzinfo=timezone.utc)
+    if start_to.tzinfo is None:
+        start_to = start_to.replace(tzinfo=timezone.utc)
     if start_from >= start_to:
         raise HTTPException(
             status_code=422,
             detail="Начало периода должно быть раньше окончания",
         )
-    return get_trainer_rating(start_from, start_to)
+    return get_trainer_rating(start_from, start_to, limit, offset)

@@ -4,6 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import AwareDatetime
 
+from app.api_types import Limit, Offset
 from app.db.constants import BIGINT_MAX
 from app.db.db_types import DbRow
 from app.db.queries import fetch_all
@@ -24,6 +25,9 @@ AsOf = Annotated[
 StartDate = Annotated[date, Query(description="Первый день периода включительно, по Москве")]
 EndDate = Annotated[date, Query(description="День окончания периода, по Москве, исключается")]
 MinVisits = Annotated[int, Query(ge=0, le=BIGINT_MAX, description="Число посещений должно быть выше порога")]
+
+DEFAULT_START_DATE = date(2026, 11, 1)
+DEFAULT_END_DATE = date(2026, 12, 8)
 
 
 MONTHLY_REVENUE = """
@@ -61,7 +65,7 @@ def report_period(start_date: date, end_date: date) -> dict[str, date]:
     response_model=list[CurrentMembership],
     summary="Клиенты с текущим абонементом и без него",
 )
-def current_memberships(as_of: AsOf = None) -> list[DbRow]:
+def current_memberships(as_of: AsOf = None, limit: Limit = 20, offset: Offset = 0) -> list[DbRow]:
     return fetch_all("""
         SELECT c.client_id, c.first_name, c.last_name, m.membership_id,
                m.plan_id, m.start_date, m.end_date
@@ -72,7 +76,8 @@ def current_memberships(as_of: AsOf = None) -> list[DbRow]:
            AND (COALESCE(%(as_of)s::timestamptz, now()) AT TIME ZONE 'Europe/Moscow')::date
                BETWEEN m.start_date AND m.end_date
         ORDER BY c.client_id, m.membership_id
-    """, {"as_of": as_of})
+        LIMIT %(limit)s OFFSET %(offset)s
+    """, {"as_of": as_of, "limit": limit, "offset": offset})
 
 
 @router.get(
@@ -80,7 +85,12 @@ def current_memberships(as_of: AsOf = None) -> list[DbRow]:
     response_model=list[MembershipWithoutVisits],
     summary="Абонементы без посещений за период",
 )
-def memberships_without_visits(start_date: StartDate, end_date: EndDate) -> list[DbRow]:
+def memberships_without_visits(
+    start_date: StartDate = DEFAULT_START_DATE,
+    end_date: EndDate = DEFAULT_END_DATE,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> list[DbRow]:
     return fetch_all("""
         SELECT m.membership_id, m.client_id, m.plan_id, m.start_date, m.end_date, m.status
         FROM memberships AS m
@@ -92,7 +102,8 @@ def memberships_without_visits(start_date: StartDate, end_date: EndDate) -> list
               AND v.check_in < (%(end_date)s::date::timestamp AT TIME ZONE 'Europe/Moscow')
         )
         ORDER BY m.membership_id
-    """, report_period(start_date, end_date))
+        LIMIT %(limit)s OFFSET %(offset)s
+    """, {**report_period(start_date, end_date), "limit": limit, "offset": offset})
 
 
 @router.get(
@@ -101,12 +112,26 @@ def memberships_without_visits(start_date: StartDate, end_date: EndDate) -> list
     summary="Помесячная выручка по тарифам",
     description="Месяцы без успешных платежей пропускаются. Сравнение идёт с предыдущим месяцем в выборке.",
 )
-def monthly_revenue(start_date: StartDate, end_date: EndDate) -> list[DbRow]:
-    return fetch_all(MONTHLY_REVENUE, report_period(start_date, end_date))
+def monthly_revenue(
+    start_date: StartDate = DEFAULT_START_DATE,
+    end_date: EndDate = DEFAULT_END_DATE,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> list[DbRow]:
+    return fetch_all(
+        MONTHLY_REVENUE + "LIMIT %(limit)s OFFSET %(offset)s",
+        {**report_period(start_date, end_date), "limit": limit, "offset": offset},
+    )
 
 
 @router.get("/frequent-clients", response_model=list[FrequentClient], summary="Клиенты с посещениями выше порога")
-def frequent_clients(start_date: StartDate, end_date: EndDate, min_visits: MinVisits) -> list[DbRow]:
+def frequent_clients(
+    start_date: StartDate = DEFAULT_START_DATE,
+    end_date: EndDate = DEFAULT_END_DATE,
+    min_visits: MinVisits = 2,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> list[DbRow]:
     return fetch_all("""
         SELECT c.client_id, c.first_name, c.last_name, COUNT(*) AS visit_count
         FROM clients AS c
@@ -117,4 +142,5 @@ def frequent_clients(start_date: StartDate, end_date: EndDate, min_visits: MinVi
         GROUP BY c.client_id, c.first_name, c.last_name
         HAVING COUNT(*) > %(min_visits)s::bigint
         ORDER BY visit_count DESC, c.client_id
-    """, {**report_period(start_date, end_date), "min_visits": min_visits})
+        LIMIT %(limit)s OFFSET %(offset)s
+    """, {**report_period(start_date, end_date), "min_visits": min_visits, "limit": limit, "offset": offset})

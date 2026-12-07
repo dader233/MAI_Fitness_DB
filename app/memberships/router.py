@@ -1,7 +1,7 @@
 from datetime import timedelta
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from psycopg import IsolationLevel
 from psycopg.rows import dict_row
 
@@ -35,7 +35,7 @@ def create_client(body: ClientInput) -> DbRow:
 
 @router.get("/clients", response_model=list[Client], tags=["Абонементы"])
 def list_clients(
-        last_name: Search | None = None,
+        last_name: Annotated[str, Query(max_length=100)] = "",
         sort: Literal["client_id", "last_name", "registered_at"] = "client_id",
         order: Order = "asc",
         limit: Limit = 20,
@@ -178,7 +178,7 @@ def create_plan(body: PlanInput) -> DbRow:
     tags=["Абонементы"],
 )
 def list_plans(
-        name: Search | None = None,
+        name: Annotated[str, Query(max_length=100)] = "",
         is_active: bool | None = None,
         sort: Literal["plan_id", "name", "price", "duration_days"] = "plan_id",
         order: Order = "asc",
@@ -188,7 +188,7 @@ def list_plans(
     return fetch_page("""
         SELECT * FROM membership_plans
         WHERE name ILIKE '%%' || %(name)s || '%%'
-          AND is_active = %(is_active)s
+          AND (%(is_active)s::boolean IS NULL OR is_active = %(is_active)s)
         ORDER BY {sort} {direction}, {key} ASC
         LIMIT %(limit)s OFFSET %(offset)s
     """, {"name": name, "is_active": is_active}, sort, order, "plan_id", limit, offset)
