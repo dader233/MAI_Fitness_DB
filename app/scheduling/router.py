@@ -1,21 +1,36 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 
 from app.api_errors import CONFLICT, NOT_FOUND
 from app.api_types import Limit, Offset, Order, RecordId, Search
+from app.db import connect
 from app.db.db_types import DbRow
 from app.db.queries import fetch_all, fetch_page, fetch_record, fetch_one
+from app.scheduling.bookings import (
+    cancel_booking_record,
+    cancel_session_record,
+    create_booking_record,
+)
+from app.scheduling.reports import (
+    get_hall_weekly_load,
+    get_trainer_rating,
+    refresh_hall_weekly_load,
+)
 from app.scheduling.schemas import (
     ActivityType,
     ActivityTypeInput,
+    Booking,
+    BookingInput,
     Hall,
     HallInput,
+    HallWeeklyLoad,
     Session,
     SessionInput,
     Trainer,
     TrainerInput,
+    TrainerRating,
 )
 
 router = APIRouter(prefix="/scheduling", tags=["Расписание"])
@@ -406,3 +421,75 @@ def delete_session(session_id: RecordId) -> None:
         WHERE session_id = %s
         RETURNING session_id
     """, (session_id,))
+
+
+@router.post(
+    "/bookings",
+    response_model=Booking,
+    status_code=201,
+    responses={**NOT_FOUND, **CONFLICT},
+)
+def create_booking(body: BookingInput) -> DbRow:
+    with connect() as connection:
+        return create_booking_record(
+            connection,
+            body.membership_id,
+            body.session_id,
+        )
+
+
+@router.post(
+    "/bookings/{booking_id}/cancel",
+    response_model=Booking,
+    responses=NOT_FOUND,
+    description="Отменить подтверждённую бронь и освободить место.",
+)
+def cancel_booking(booking_id: RecordId) -> DbRow:
+    with connect() as connection:
+        return cancel_booking_record(connection, booking_id)
+
+
+@router.post(
+    "/sessions/{session_id}/cancel",
+    response_model=Session,
+    responses={**NOT_FOUND, **CONFLICT},
+    description="Отменить занятие и связанные подтверждённые брони.",
+)
+def cancel_session(session_id: RecordId) -> DbRow:
+    with connect() as connection:
+        return cancel_session_record(connection, session_id)
+
+
+@router.get("/reports/hall-load", response_model=list[HallWeeklyLoad])
+def hall_weekly_load_report(
+        week_from: date | None = None,
+        week_to: date | None = None,
+) -> list[DbRow]:
+    if week_from is not None and week_to is not None and week_from > week_to:
+        raise HTTPException(
+            status_code=422,
+            detail="Начало периода позже окончания",
+        )
+    return get_hall_weekly_load(week_from, week_to)
+
+
+@router.post(
+    "/reports/hall-load/refresh",
+    description="Обновить материализованное представление загрузки залов.",
+)
+def refresh_hall_load() -> dict[str, str]:
+    refresh_hall_weekly_load()
+    return {"status": "refreshed"}
+
+
+@router.get("/reports/trainer-rating", response_model=list[TrainerRating])
+def trainer_rating_report(
+        start_from: datetime,
+        start_to: datetime,
+) -> list[DbRow]:
+    if start_from >= start_to:
+        raise HTTPException(
+            status_code=422,
+            detail="Начало периода должно быть раньше окончания",
+        )
+    return get_trainer_rating(start_from, start_to)

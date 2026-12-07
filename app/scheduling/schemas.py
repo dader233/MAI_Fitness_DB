@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
@@ -13,6 +14,7 @@ Description = str | None
 DbId = Annotated[int, Field(gt=0, le=BIGINT_MAX)]
 PositiveInteger = Annotated[int, Field(gt=0, le=INTEGER_MAX)]
 SessionStatus = Literal["scheduled", "cancelled", "completed"]
+BookingStatus = Literal["confirmed", "cancelled"]
 
 
 class TrainerInput(BaseModel):
@@ -90,3 +92,32 @@ class Session(BaseModel):
     end_time: datetime
     max_participants: int
     status: SessionStatus
+
+
+class BookingInput(BaseModel):
+    membership_id: DbId
+    session_id: DbId
+
+
+class Booking(BaseModel):
+    booking_id: int
+    membership_id: int
+    session_id: int
+    booked_at: datetime
+    status: BookingStatus
+
+
+class HallWeeklyLoad(BaseModel):
+    hall_id: int
+    hall_name: str
+    week_start: date
+    booked_places: int
+    total_places: int
+    load_ratio: Decimal
+
+
+class TrainerRating(BaseModel):
+    trainer_id: int
+    trainer_name: str
+    confirmed_bookings: int
+    rating_place: int
