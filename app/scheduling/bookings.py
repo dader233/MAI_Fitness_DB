@@ -25,9 +25,9 @@ def create_booking_record(
         membership = cursor.execute("""
             SELECT check_membership_for_session(%s, %s) AS valid
         """, (membership_id, session["start_time"])).fetchone()
-        if membership is None or not membership["valid"]:
+        if membership is None or membership["valid"] is False:
             raise HTTPException(
-                status_code=422,
+                status_code=409,
                 detail="Абонемент не действует на дату занятия",
             )
 

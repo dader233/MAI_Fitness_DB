@@ -7,7 +7,6 @@ from uuid import uuid4
 import psycopg
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from psycopg import sql
 
 from app.main import app
 from app.scheduling.bookings import create_booking_record
@@ -47,38 +46,9 @@ class BookingCreateTest(unittest.TestCase):
                 )
             """).fetchone()[0]
             if function_exists is None:
-                connection.execute("""
-                    CREATE FUNCTION check_membership_for_session(
-                        p_membership_id bigint,
-                        p_session_start timestamptz
-                    )
-                    RETURNS boolean
-                    LANGUAGE sql
-                    STABLE
-                    AS $function$
-                        SELECT EXISTS (
-                            SELECT 1
-                            FROM memberships
-                            WHERE membership_id = p_membership_id
-                              AND status = 'active'
-                              AND (p_session_start AT TIME ZONE 'Europe/Moscow')::date
-                                  BETWEEN start_date AND end_date
-                        )
-                    $function$
-                """)
-
-            app_user = (
-                os.environ.get("APP_DB_USER")
-                or os.environ.get("TEST_DB_USER")
-                or os.environ["DB_USER"]
-            )
-            connection.execute(
-                sql.SQL("""
-                    GRANT EXECUTE ON FUNCTION
-                    check_membership_for_session(bigint, timestamptz)
-                    TO {}
-                """).format(sql.Identifier(app_user))
-            )
+                raise RuntimeError(
+                    "Для тестов B3 сначала выполните alembic upgrade head"
+                )
 
     def setUp(self):
         self.client = TestClient(app)
@@ -266,7 +236,7 @@ class BookingCreateTest(unittest.TestCase):
             "membership_id": 9223372036854775807,
             "session_id": self.session_id,
         })
-        self.assert_response(response, 422)
+        self.assert_response(response, 409)
 
         with connect_to_database(admin=True) as connection:
             connection.execute("""
