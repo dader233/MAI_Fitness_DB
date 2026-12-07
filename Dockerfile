@@ -7,7 +7,6 @@ COPY app app
 COPY alembic.ini .
 COPY migrations migrations
 COPY performance performance
-COPY sql sql
 COPY tests tests
 COPY scripts scripts
 

@@ -7,13 +7,12 @@ from pathlib import Path
 import psycopg
 
 from app.memberships.reports import MONTHLY_REVENUE
+from app.scheduling.sql_queries import Q5_SCHEDULE, Q7_HALL_WEEKLY_LOAD
 
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN_DIR = ROOT / "performance" / "plans"
 COMPARISON_PATH = ROOT / "performance" / "performance_comparison.md"
-Q5_QUERY = (ROOT / "sql" / "scheduling" / "q5_schedule.sql").read_text(encoding="utf-8")
-Q7_QUERY = (ROOT / "sql" / "scheduling" / "q7_hall_weekly_load.sql").read_text(encoding="utf-8")
 INDEXES = {
     "payments_succeeded_date_idx": """
         CREATE INDEX payments_succeeded_date_idx
@@ -184,13 +183,13 @@ def main() -> None:
             }
             for query, sql, query_params in (
                 ("Q3", MONTHLY_REVENUE, revenue_params),
-                ("Q5", Q5_QUERY, {
+                ("Q5", Q5_SCHEDULE, {
                     **params,
                     "trainer_id": None,
                     "activity_type_id": None,
                     "hall_id": None,
                 }),
-                ("Q7", Q7_QUERY, params),
+                ("Q7", Q7_HALL_WEEKLY_LOAD, params),
             )
         }
 
@@ -204,13 +203,13 @@ def main() -> None:
 
         for query, sql, query_params in (
             ("Q3", MONTHLY_REVENUE, revenue_params),
-            ("Q5", Q5_QUERY, {
+            ("Q5", Q5_SCHEDULE, {
                 **params,
                 "trainer_id": None,
                 "activity_type_id": None,
                 "hall_id": None,
             }),
-            ("Q7", Q7_QUERY, params),
+            ("Q7", Q7_HALL_WEEKLY_LOAD, params),
         ):
             measurements[query]["after"] = measure(
                 connection,
