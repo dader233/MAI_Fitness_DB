@@ -1,0 +1,36 @@
+Sort  (cost=752.66..759.42 rows=2702 width=327) (actual time=7.388..7.649 rows=2707.00 loops=1)
+  Sort Key: s.start_time, s.session_id
+  Sort Method: quicksort  Memory: 505kB
+  Buffers: shared hit=244
+  ->  Hash Join  (cost=20.43..598.65 rows=2702 width=327) (actual time=0.593..6.081 rows=2707.00 loops=1)
+        Hash Cond: (s.hall_id = h.hall_id)
+        Buffers: shared hit=244
+        ->  Hash Join  (cost=19.20..573.82 rows=2702 width=303) (actual time=0.522..4.607 rows=2707.00 loops=1)
+              Hash Cond: (s.activity_type_id = a.activity_type_id)
+              Buffers: shared hit=243
+              ->  Hash Join  (cost=4.25..551.64 rows=2702 width=85) (actual time=0.485..3.558 rows=2707.00 loops=1)
+                    Hash Cond: (s.trainer_id = t.trainer_id)
+                    Buffers: shared hit=242
+                    ->  Seq Scan on sessions s  (cost=0.00..540.00 rows=2702 width=62) (actual time=0.412..2.386 rows=2707.00 loops=1)
+                          Filter: ((start_time >= '2026-09-08 00:00:00+03'::timestamp with time zone) AND (start_time < '2026-12-08 00:00:00+03'::timestamp with time zone))
+                          Rows Removed by Filter: 17293
+                          Buffers: shared hit=240
+                    ->  Hash  (cost=3.00..3.00 rows=100 width=31) (actual time=0.058..0.059 rows=100.00 loops=1)
+                          Buckets: 1024  Batches: 1  Memory Usage: 15kB
+                          Buffers: shared hit=2
+                          ->  Seq Scan on trainers t  (cost=0.00..3.00 rows=100 width=31) (actual time=0.015..0.031 rows=100.00 loops=1)
+                                Buffers: shared hit=2
+              ->  Hash  (cost=12.20..12.20 rows=220 width=226) (actual time=0.025..0.026 rows=10.00 loops=1)
+                    Buckets: 1024  Batches: 1  Memory Usage: 9kB
+                    Buffers: shared hit=1
+                    ->  Seq Scan on activity_types a  (cost=0.00..12.20 rows=220 width=226) (actual time=0.018..0.020 rows=10.00 loops=1)
+                          Buffers: shared hit=1
+        ->  Hash  (cost=1.10..1.10 rows=10 width=23) (actual time=0.052..0.053 rows=10.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=1
+              ->  Seq Scan on halls h  (cost=0.00..1.10 rows=10 width=23) (actual time=0.042..0.044 rows=10.00 loops=1)
+                    Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=112
+Planning Time: 4.724 ms
+Execution Time: 7.979 ms

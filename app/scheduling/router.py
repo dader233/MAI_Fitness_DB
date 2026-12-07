@@ -33,7 +33,7 @@ from app.scheduling.schemas import (
     TrainerRating,
 )
 
-router = APIRouter(prefix="/scheduling", tags=["Расписание"])
+router = APIRouter(prefix="/scheduling")
 
 
 def validate_session_data(body: SessionInput) -> None:
@@ -66,7 +66,13 @@ def validate_session_data(body: SessionInput) -> None:
         )
 
 
-@router.post("/trainers", response_model=Trainer, status_code=201, responses=CONFLICT)
+@router.post(
+    "/trainers",
+    response_model=Trainer,
+    status_code=201,
+    responses=CONFLICT,
+    tags=["Расписание"],
+)
 def create_trainer(body: TrainerInput) -> DbRow:
     return fetch_record("""
         INSERT INTO trainers (
@@ -80,7 +86,7 @@ def create_trainer(body: TrainerInput) -> DbRow:
     """, body.model_dump())
 
 
-@router.get("/trainers", response_model=list[Trainer])
+@router.get("/trainers", response_model=list[Trainer], tags=["Расписание"])
 def list_trainers(
         last_name: Search | None = None,
         is_active: bool | None = None,
@@ -100,7 +106,12 @@ def list_trainers(
         sort, order, "trainer_id", limit, offset)
 
 
-@router.get("/trainers/{trainer_id}", response_model=Trainer, responses=NOT_FOUND)
+@router.get(
+    "/trainers/{trainer_id}",
+    response_model=Trainer,
+    responses=NOT_FOUND,
+    tags=["Расписание"],
+)
 def get_trainer(trainer_id: RecordId) -> DbRow:
     return fetch_record(
         "SELECT * FROM trainers WHERE trainer_id = %s",
@@ -112,6 +123,7 @@ def get_trainer(trainer_id: RecordId) -> DbRow:
     "/trainers/{trainer_id}",
     response_model=Trainer,
     responses={**NOT_FOUND, **CONFLICT},
+    tags=["Расписание"],
 )
 def update_trainer(trainer_id: RecordId, body: TrainerInput) -> DbRow:
     return fetch_record("""
@@ -129,6 +141,7 @@ def update_trainer(trainer_id: RecordId, body: TrainerInput) -> DbRow:
     status_code=204,
     responses=NOT_FOUND,
     description="Деактивировать тренера с сохранением истории занятий.",
+    tags=["Расписание"],
 )
 def deactivate_trainer(trainer_id: RecordId) -> None:
     fetch_record("""
@@ -142,6 +155,7 @@ def deactivate_trainer(trainer_id: RecordId) -> None:
     "/trainers/{trainer_id}/activity-types",
     response_model=list[ActivityType],
     responses=NOT_FOUND,
+    tags=["Расписание"],
 )
 def list_trainer_activity_types(trainer_id: RecordId) -> list[DbRow]:
     fetch_record(
@@ -164,6 +178,7 @@ def list_trainer_activity_types(trainer_id: RecordId) -> list[DbRow]:
     status_code=204,
     responses=NOT_FOUND,
     description="Добавить вид занятия в специализацию тренера.",
+    tags=["Расписание"],
 )
 def add_trainer_activity_type(
         trainer_id: RecordId,
@@ -186,6 +201,7 @@ def add_trainer_activity_type(
     status_code=204,
     responses=NOT_FOUND,
     description="Удалить вид занятия из специализации тренера.",
+    tags=["Расписание"],
 )
 def remove_trainer_activity_type(
         trainer_id: RecordId,
@@ -203,6 +219,7 @@ def remove_trainer_activity_type(
     response_model=ActivityType,
     status_code=201,
     responses=CONFLICT,
+    tags=["Расписание"],
 )
 def create_activity_type(body: ActivityTypeInput) -> DbRow:
     return fetch_record("""
@@ -212,7 +229,11 @@ def create_activity_type(body: ActivityTypeInput) -> DbRow:
     """, body.model_dump())
 
 
-@router.get("/activity-types", response_model=list[ActivityType])
+@router.get(
+    "/activity-types",
+    response_model=list[ActivityType],
+    tags=["Расписание"],
+)
 def list_activity_types(
         name: Search | None = None,
         difficulty_level: Search | None = None,
@@ -237,6 +258,7 @@ def list_activity_types(
     "/activity-types/{activity_type_id}",
     response_model=ActivityType,
     responses=NOT_FOUND,
+    tags=["Расписание"],
 )
 def get_activity_type(activity_type_id: RecordId) -> DbRow:
     return fetch_record(
@@ -249,6 +271,7 @@ def get_activity_type(activity_type_id: RecordId) -> DbRow:
     "/activity-types/{activity_type_id}",
     response_model=ActivityType,
     responses={**NOT_FOUND, **CONFLICT},
+    tags=["Расписание"],
 )
 def update_activity_type(
         activity_type_id: RecordId,
@@ -267,6 +290,7 @@ def update_activity_type(
     "/activity-types/{activity_type_id}",
     status_code=204,
     responses={**NOT_FOUND, **CONFLICT},
+    tags=["Расписание"],
 )
 def delete_activity_type(activity_type_id: RecordId) -> None:
     fetch_record("""
@@ -276,7 +300,13 @@ def delete_activity_type(activity_type_id: RecordId) -> None:
     """, (activity_type_id,))
 
 
-@router.post("/halls", response_model=Hall, status_code=201, responses=CONFLICT)
+@router.post(
+    "/halls",
+    response_model=Hall,
+    status_code=201,
+    responses=CONFLICT,
+    tags=["Расписание"],
+)
 def create_hall(body: HallInput) -> DbRow:
     return fetch_record("""
         INSERT INTO halls (name, capacity, description, is_active)
@@ -285,7 +315,7 @@ def create_hall(body: HallInput) -> DbRow:
     """, body.model_dump())
 
 
-@router.get("/halls", response_model=list[Hall])
+@router.get("/halls", response_model=list[Hall], tags=["Расписание"])
 def list_halls(
         name: Search | None = None,
         is_active: bool | None = None,
@@ -305,12 +335,22 @@ def list_halls(
         sort, order, "hall_id", limit, offset)
 
 
-@router.get("/halls/{hall_id}", response_model=Hall, responses=NOT_FOUND)
+@router.get(
+    "/halls/{hall_id}",
+    response_model=Hall,
+    responses=NOT_FOUND,
+    tags=["Расписание"],
+)
 def get_hall(hall_id: RecordId) -> DbRow:
     return fetch_record("SELECT * FROM halls WHERE hall_id = %s", (hall_id,))
 
 
-@router.put("/halls/{hall_id}", response_model=Hall, responses={**NOT_FOUND, **CONFLICT})
+@router.put(
+    "/halls/{hall_id}",
+    response_model=Hall,
+    responses={**NOT_FOUND, **CONFLICT},
+    tags=["Расписание"],
+)
 def update_hall(hall_id: RecordId, body: HallInput) -> DbRow:
     return fetch_record("""
         UPDATE halls
@@ -326,6 +366,7 @@ def update_hall(hall_id: RecordId, body: HallInput) -> DbRow:
     status_code=204,
     responses=NOT_FOUND,
     description="Деактивировать зал с сохранением истории занятий.",
+    tags=["Расписание"],
 )
 def deactivate_hall(hall_id: RecordId) -> None:
     fetch_record("""
@@ -335,7 +376,13 @@ def deactivate_hall(hall_id: RecordId) -> None:
     """, (hall_id,))
 
 
-@router.post("/sessions", response_model=Session, status_code=201, responses=CONFLICT)
+@router.post(
+    "/sessions",
+    response_model=Session,
+    status_code=201,
+    responses=CONFLICT,
+    tags=["Расписание"],
+)
 def create_session(body: SessionInput) -> DbRow:
     validate_session_data(body)
     return fetch_record("""
@@ -351,7 +398,7 @@ def create_session(body: SessionInput) -> DbRow:
     """, body.model_dump())
 
 
-@router.get("/sessions", response_model=list[Session])
+@router.get("/sessions", response_model=list[Session], tags=["Расписание"])
 def list_sessions(
         start_from: datetime | None = None,
         start_to: datetime | None = None,
@@ -384,7 +431,12 @@ def list_sessions(
     }, sort, order, "session_id", limit, offset)
 
 
-@router.get("/sessions/{session_id}", response_model=Session, responses=NOT_FOUND)
+@router.get(
+    "/sessions/{session_id}",
+    response_model=Session,
+    responses=NOT_FOUND,
+    tags=["Расписание"],
+)
 def get_session(session_id: RecordId) -> DbRow:
     return fetch_record("SELECT * FROM sessions WHERE session_id = %s", (session_id,))
 
@@ -393,6 +445,7 @@ def get_session(session_id: RecordId) -> DbRow:
     "/sessions/{session_id}",
     response_model=Session,
     responses={**NOT_FOUND, **CONFLICT},
+    tags=["Расписание"],
 )
 def update_session(session_id: RecordId, body: SessionInput) -> DbRow:
     validate_session_data(body)
@@ -414,6 +467,7 @@ def update_session(session_id: RecordId, body: SessionInput) -> DbRow:
     "/sessions/{session_id}",
     status_code=204,
     responses={**NOT_FOUND, **CONFLICT},
+    tags=["Расписание"],
 )
 def delete_session(session_id: RecordId) -> None:
     fetch_record("""
@@ -428,6 +482,9 @@ def delete_session(session_id: RecordId) -> None:
     response_model=Booking,
     status_code=201,
     responses={**NOT_FOUND, **CONFLICT},
+    tags=["Расписание"],
+    summary="Записаться на занятие",
+    description="Создать запись или повторно активировать отменённую бронь.",
 )
 def create_booking(body: BookingInput) -> DbRow:
     with connect() as connection:
@@ -442,7 +499,9 @@ def create_booking(body: BookingInput) -> DbRow:
     "/bookings/{booking_id}/cancel",
     response_model=Booking,
     responses=NOT_FOUND,
+    summary="Отменить бронь",
     description="Отменить подтверждённую бронь и освободить место.",
+    tags=["Расписание"],
 )
 def cancel_booking(booking_id: RecordId) -> DbRow:
     with connect() as connection:
@@ -453,14 +512,20 @@ def cancel_booking(booking_id: RecordId) -> DbRow:
     "/sessions/{session_id}/cancel",
     response_model=Session,
     responses={**NOT_FOUND, **CONFLICT},
+    summary="Отменить занятие и связанные брони",
     description="Отменить занятие и связанные подтверждённые брони.",
+    tags=["Расписание"],
 )
 def cancel_session(session_id: RecordId) -> DbRow:
     with connect() as connection:
         return cancel_session_record(connection, session_id)
 
 
-@router.get("/reports/hall-load", response_model=list[HallWeeklyLoad])
+@router.get(
+    "/reports/hall-load",
+    response_model=list[HallWeeklyLoad],
+    tags=["Расписание"],
+)
 def hall_weekly_load_report(
         week_from: date | None = None,
         week_to: date | None = None,
@@ -476,13 +541,18 @@ def hall_weekly_load_report(
 @router.post(
     "/reports/hall-load/refresh",
     description="Обновить материализованное представление загрузки залов.",
+    tags=["Расписание"],
 )
 def refresh_hall_load() -> dict[str, str]:
     refresh_hall_weekly_load()
     return {"status": "refreshed"}
 
 
-@router.get("/reports/trainer-rating", response_model=list[TrainerRating])
+@router.get(
+    "/reports/trainer-rating",
+    response_model=list[TrainerRating],
+    tags=["Расписание"],
+)
 def trainer_rating_report(
         start_from: datetime,
         start_to: datetime,

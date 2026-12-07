@@ -1,0 +1,36 @@
+Sort  (cost=6250.58..6250.62 rows=13 width=75) (actual time=79.188..79.202 rows=140.00 loops=1)
+  Sort Key: ((date_trunc('week'::text, (s.start_time AT TIME ZONE 'Europe/Moscow'::text)))::date), h.name, s.hall_id
+  Sort Method: quicksort  Memory: 34kB
+  Buffers: shared hit=2497
+  ->  Hash Join  (cost=6244.22..6250.34 rows=13 width=75) (actual time=78.955..79.099 rows=140.00 loops=1)
+        Hash Cond: (s.hall_id = h.hall_id)
+        Buffers: shared hit=2497
+        ->  HashAggregate  (cost=6242.99..6245.62 rows=263 width=28) (actual time=78.872..78.913 rows=140.00 loops=1)
+              Group Key: s.hall_id, (date_trunc('week'::text, (s.start_time AT TIME ZONE 'Europe/Moscow'::text)))::date
+              Batches: 1  Memory Usage: 56kB
+              Buffers: shared hit=2496
+              ->  HashAggregate  (cost=6137.83..6190.41 rows=2629 width=36) (actual time=75.014..77.923 rows=2633.00 loops=1)
+                    Group Key: s.session_id
+                    Batches: 1  Memory Usage: 345kB
+                    Buffers: shared hit=2496
+                    ->  Hash Right Join  (cost=622.86..5901.79 rows=31473 width=46) (actual time=16.399..65.090 rows=31561.00 loops=1)
+                          Hash Cond: (b.session_id = s.session_id)
+                          Buffers: shared hit=2496
+                          ->  Seq Scan on bookings b  (cost=0.00..4650.29 rows=239429 width=26) (actual time=0.032..19.190 rows=239429.00 loops=1)
+                                Buffers: shared hit=2256
+                          ->  Hash  (cost=590.00..590.00 rows=2629 width=28) (actual time=5.803..5.804 rows=2633.00 loops=1)
+                                Buckets: 4096  Batches: 1  Memory Usage: 187kB
+                                Buffers: shared hit=240
+                                ->  Seq Scan on sessions s  (cost=0.00..590.00 rows=2629 width=28) (actual time=1.182..5.142 rows=2633.00 loops=1)
+                                      Filter: (((status)::text = ANY ('{scheduled,completed}'::text[])) AND (start_time >= '2026-09-08 00:00:00+03'::timestamp with time zone) AND (start_time < '2026-12-08 00:00:00+03'::timestamp with time zone))
+                                      Rows Removed by Filter: 17367
+                                      Buffers: shared hit=240
+        ->  Hash  (cost=1.10..1.10 rows=10 width=23) (actual time=0.049..0.050 rows=10.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=1
+              ->  Seq Scan on halls h  (cost=0.00..1.10 rows=10 width=23) (actual time=0.033..0.037 rows=10.00 loops=1)
+                    Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=36
+Planning Time: 0.861 ms
+Execution Time: 79.505 ms

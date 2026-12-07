@@ -6,5 +6,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY app app
 COPY alembic.ini .
 COPY migrations migrations
+COPY performance performance
+COPY sql sql
+COPY tests tests
+COPY scripts scripts
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]

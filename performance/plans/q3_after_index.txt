@@ -1,0 +1,41 @@
+Merge Join  (cost=1681.58..1777.75 rows=64 width=144) (actual time=20.514..20.565 rows=21.00 loops=1)
+  Merge Cond: (m.plan_id = p.plan_id)
+  Buffers: shared hit=549 read=7
+  ->  WindowAgg  (cost=1680.53..1765.29 rows=4239 width=76) (actual time=20.424..20.461 rows=21.00 loops=1)
+        Window: w1 AS (PARTITION BY m.plan_id ORDER BY ((date_trunc('month'::text, (p_1.payment_date AT TIME ZONE 'Europe/Moscow'::text)))::date))
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=548 read=7
+        ->  Sort  (cost=1680.51..1691.11 rows=4239 width=44) (actual time=20.373..20.379 rows=21.00 loops=1)
+              Sort Key: m.plan_id, ((date_trunc('month'::text, (p_1.payment_date AT TIME ZONE 'Europe/Moscow'::text)))::date)
+              Sort Method: quicksort  Memory: 25kB
+              Buffers: shared hit=548 read=7
+              ->  HashAggregate  (cost=1340.34..1425.12 rows=4239 width=44) (actual time=20.318..20.347 rows=21.00 loops=1)
+                    Group Key: m.plan_id, (date_trunc('month'::text, (p_1.payment_date AT TIME ZONE 'Europe/Moscow'::text)))::date
+                    Batches: 1  Memory Usage: 161kB
+                    Buffers: shared hit=548 read=7
+                    ->  Hash Join  (cost=524.24..1298.61 rows=5564 width=17) (actual time=4.066..18.158 rows=5553.00 loops=1)
+                          Hash Cond: (m.membership_id = p_1.membership_id)
+                          Buffers: shared hit=548 read=7
+                          ->  Seq Scan on memberships m  (cost=0.00..542.00 rows=27000 width=16) (actual time=0.025..2.291 rows=27000.00 loops=1)
+                                Buffers: shared hit=272
+                          ->  Hash  (cost=454.69..454.69 rows=5564 width=21) (actual time=3.977..3.979 rows=5553.00 loops=1)
+                                Buckets: 8192  Batches: 1  Memory Usage: 368kB
+                                Buffers: shared hit=276 read=7
+                                ->  Bitmap Heap Scan on payments p_1  (cost=81.32..454.69 rows=5564 width=21) (actual time=0.509..2.595 rows=5553.00 loops=1)
+                                      Recheck Cond: ((payment_date >= '2026-06-10 00:00:00+03'::timestamp with time zone) AND (payment_date < '2026-12-08 00:00:00+03'::timestamp with time zone) AND ((status)::text = 'succeeded'::text))
+                                      Heap Blocks: exact=276
+                                      Buffers: shared hit=276 read=7
+                                      ->  Bitmap Index Scan on payments_succeeded_date_idx  (cost=0.00..79.93 rows=5564 width=0) (actual time=0.433..0.433 rows=5553.00 loops=1)
+                                            Index Cond: ((payment_date >= '2026-06-10 00:00:00+03'::timestamp with time zone) AND (payment_date < '2026-12-08 00:00:00+03'::timestamp with time zone))
+                                            Index Searches: 1
+                                            Buffers: shared read=7
+  ->  Sort  (cost=1.05..1.06 rows=3 width=44) (actual time=0.082..0.082 rows=3.00 loops=1)
+        Sort Key: p.plan_id
+        Sort Method: quicksort  Memory: 25kB
+        Buffers: shared hit=1
+        ->  Seq Scan on membership_plans p  (cost=0.00..1.03 rows=3 width=44) (actual time=0.064..0.066 rows=3.00 loops=1)
+              Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=25 read=1
+Planning Time: 1.036 ms
+Execution Time: 20.927 ms

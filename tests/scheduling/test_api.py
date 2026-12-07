@@ -265,7 +265,8 @@ class SchedulingApiTest(unittest.TestCase):
     def test_openapi_contains_scheduling_operations(self):
         response = self.client.get("/openapi.json")
         self.assert_response(response, 200)
-        paths = response.json()["paths"]
+        schema = response.json()
+        paths = schema["paths"]
 
         for path in (
             "/scheduling/trainers",
@@ -284,6 +285,27 @@ class SchedulingApiTest(unittest.TestCase):
 
         response = self.client.get("/docs")
         self.assert_response(response, 200)
+
+        tag_names = {tag["name"] for tag in schema["tags"]}
+        self.assertTrue({
+            "Абонементы",
+            "Расписание",
+            "Отчёты по абонементам",
+        }.issubset(tag_names))
+        self.assertEqual(
+            paths["/memberships/purchase"]["post"]["tags"],
+            ["Абонементы"],
+        )
+        self.assertEqual(
+            paths["/visits/check-in"]["post"]["tags"],
+            ["Абонементы"],
+        )
+        self.assertEqual(
+            paths["/scheduling/bookings"]["post"]["tags"],
+            ["Расписание"],
+        )
+        self.assertIn("examples", schema["components"]["schemas"]["PurchaseInput"])
+        self.assertIn("examples", schema["components"]["schemas"]["BookingInput"])
 
 
 if __name__ == "__main__":
