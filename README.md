@@ -249,6 +249,20 @@ python -m unittest tests.scheduling.test_fixture_generator -v
 Запуск файла теста напрямую (`python tests/...py`) не добавляет корень проекта
 в `sys.path`; используйте `python -m unittest`.
 
+Интеграционная проверка B8 на запущенном API:
+
+```powershell
+docker compose exec -T api python -m scripts.b8_integration
+```
+
+Она проверяет реальную покупку абонемента, запись, отмену и повторную
+активацию, конкурентную запись и полный откат транзакции.
+
+Материалы B8:
+
+- `reports/B8_individual_report.md`;
+- `reports/B8_defense_scenario.md`.
+
 ## Производительность
 
 Замеры на scale-наборе:

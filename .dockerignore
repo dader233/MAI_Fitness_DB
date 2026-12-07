@@ -11,4 +11,6 @@
 !performance/**
 !tests/
 !tests/**
+!scripts/
+!scripts/**
 **/__pycache__/
