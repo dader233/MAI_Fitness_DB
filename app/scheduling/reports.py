@@ -4,6 +4,7 @@ from psycopg.rows import dict_row
 
 from app.db import connect
 from app.db.db_types import DbRow
+from app.scheduling.sql_queries import Q8_TRAINER_RATING
 
 
 def get_hall_weekly_load(
@@ -34,37 +35,7 @@ def get_trainer_rating(
         start_to: datetime,
 ) -> list[DbRow]:
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
-        return cursor.execute("""
-            WITH trainer_bookings AS (
-                SELECT
-                    t.trainer_id,
-                    t.first_name || ' ' || t.last_name AS trainer_name,
-                    count(b.booking_id) FILTER (
-                        WHERE b.status = 'confirmed'
-                    )::integer AS confirmed_bookings
-                FROM trainers AS t
-                LEFT JOIN sessions AS s
-                  ON s.trainer_id = t.trainer_id
-                 AND s.start_time >= %(start_from)s
-                 AND s.start_time < %(start_to)s
-                 AND s.status IN ('scheduled', 'completed')
-                LEFT JOIN bookings AS b ON b.session_id = s.session_id
-                GROUP BY t.trainer_id, t.first_name, t.last_name
-            ),
-            ranked_trainers AS (
-                SELECT
-                    trainer_id,
-                    trainer_name,
-                    confirmed_bookings,
-                    dense_rank() OVER (
-                        ORDER BY confirmed_bookings DESC
-                    ) AS rating_place
-                FROM trainer_bookings
-            )
-            SELECT *
-            FROM ranked_trainers
-            ORDER BY rating_place, trainer_name, trainer_id
-        """, {
+        return cursor.execute(Q8_TRAINER_RATING, {
             "start_from": start_from,
             "start_to": start_to,
         }).fetchall()

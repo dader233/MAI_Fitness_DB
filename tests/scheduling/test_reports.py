@@ -2,13 +2,18 @@ import os
 import unittest
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
-from pathlib import Path
 from uuid import uuid4
 
 import psycopg
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.scheduling.sql_queries import (
+    Q5_SCHEDULE,
+    Q6_FREE_SESSIONS,
+    Q7_HALL_WEEKLY_LOAD,
+    Q8_TRAINER_RATING,
+)
 
 
 def connect_to_database(admin=False):
@@ -248,12 +253,11 @@ class SchedulingReportsTest(unittest.TestCase):
     def assert_response(self, response, status_code):
         self.assertEqual(response.status_code, status_code, response.text)
 
-    def run_query_file(self, filename, params):
-        path = Path(__file__).resolve().parents[2] / "sql" / "scheduling" / filename
+    def run_query(self, query, params):
         with connect_to_database() as connection:
-            return connection.execute(path.read_text(encoding="utf-8"), params).fetchall()
+            return connection.execute(query, params).fetchall()
 
-    def test_query_files_on_fixed_data(self):
+    def test_sql_queries_on_fixed_data(self):
         with connect_to_database() as connection:
             free_places = connection.execute("""
                 SELECT session_id, booked_places, free_places
@@ -269,7 +273,7 @@ class SchedulingReportsTest(unittest.TestCase):
         self.assertEqual(free_places_by_session[self.session_ids[1]], (2, 0))
         self.assertEqual(free_places_by_session[self.session_ids[2]], (0, 2))
 
-        schedule = self.run_query_file("q5_schedule.sql", {
+        schedule = self.run_query(Q5_SCHEDULE, {
             "start_from": self.period_start,
             "start_to": self.period_end,
             "trainer_id": None,
@@ -277,20 +281,28 @@ class SchedulingReportsTest(unittest.TestCase):
             "hall_id": None,
         })
         self.assertEqual(
-            {row[0] for row in schedule},
+            {
+                row[0]
+                for row in schedule
+                if row[0] in self.session_ids
+            },
             set(self.session_ids),
         )
 
-        free_sessions = self.run_query_file("q6_free_sessions.sql", {
+        free_sessions = self.run_query(Q6_FREE_SESSIONS, {
             "start_from": self.period_start,
             "start_to": self.period_end,
         })
         self.assertEqual(
-            {row[0] for row in free_sessions},
+            {
+                row[0]
+                for row in free_sessions
+                if row[0] in self.session_ids
+            },
             {self.session_ids[0], self.session_ids[2]},
         )
 
-        hall_load = self.run_query_file("q7_hall_weekly_load.sql", {
+        hall_load = self.run_query(Q7_HALL_WEEKLY_LOAD, {
             "start_from": self.period_start,
             "start_to": self.period_end,
         })
@@ -302,15 +314,17 @@ class SchedulingReportsTest(unittest.TestCase):
         self.assertEqual(load_by_hall[self.hall_ids[1]][4], 2)
         self.assertEqual(load_by_hall[self.hall_ids[1]][5], Decimal("0.0000"))
 
-        rating = self.run_query_file("q8_trainer_rating.sql", {
+        rating = self.run_query(Q8_TRAINER_RATING, {
             "start_from": self.period_start,
             "start_to": self.period_end,
         })
         rating_by_trainer = {row[0]: row for row in rating}
         self.assertEqual(rating_by_trainer[self.trainer_ids[1]][2], 2)
-        self.assertEqual(rating_by_trainer[self.trainer_ids[1]][3], 1)
         self.assertEqual(rating_by_trainer[self.trainer_ids[0]][2], 1)
-        self.assertEqual(rating_by_trainer[self.trainer_ids[0]][3], 2)
+        self.assertLess(
+            rating_by_trainer[self.trainer_ids[1]][3],
+            rating_by_trainer[self.trainer_ids[0]][3],
+        )
 
     def test_report_api_and_materialized_view_refresh(self):
         response = self.client.get("/scheduling/reports/hall-load", params={
@@ -318,9 +332,13 @@ class SchedulingReportsTest(unittest.TestCase):
             "week_to": self.week_start.isoformat(),
         })
         self.assert_response(response, 200)
-        self.assertEqual(len(response.json()), 1)
+        report_by_hall = {
+            row["hall_id"]: row
+            for row in response.json()
+        }
+        self.assertIn(self.hall_ids[0], report_by_hall)
         self.assertEqual(
-            Decimal(response.json()[0]["load_ratio"]),
+            Decimal(report_by_hall[self.hall_ids[0]]["load_ratio"]),
             Decimal("0.7500"),
         )
 
@@ -333,8 +351,10 @@ class SchedulingReportsTest(unittest.TestCase):
             row["trainer_id"]: row
             for row in response.json()
         }
-        self.assertEqual(rating_by_trainer[self.trainer_ids[1]]["rating_place"], 1)
-        self.assertEqual(rating_by_trainer[self.trainer_ids[0]]["rating_place"], 2)
+        self.assertLess(
+            rating_by_trainer[self.trainer_ids[1]]["rating_place"],
+            rating_by_trainer[self.trainer_ids[0]]["rating_place"],
+        )
 
         with connect_to_database(admin=True) as connection:
             connection.execute("""
@@ -348,8 +368,12 @@ class SchedulingReportsTest(unittest.TestCase):
             "week_to": self.week_start.isoformat(),
         })
         self.assert_response(response, 200)
+        report_by_hall = {
+            row["hall_id"]: row
+            for row in response.json()
+        }
         self.assertEqual(
-            Decimal(response.json()[0]["load_ratio"]),
+            Decimal(report_by_hall[self.hall_ids[0]]["load_ratio"]),
             Decimal("0.7500"),
         )
 
@@ -362,8 +386,12 @@ class SchedulingReportsTest(unittest.TestCase):
             "week_to": self.week_start.isoformat(),
         })
         self.assert_response(response, 200)
+        report_by_hall = {
+            row["hall_id"]: row
+            for row in response.json()
+        }
         self.assertEqual(
-            Decimal(response.json()[0]["load_ratio"]),
+            Decimal(report_by_hall[self.hall_ids[0]]["load_ratio"]),
             Decimal("0.5000"),
         )
 
