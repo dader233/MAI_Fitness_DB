@@ -5,11 +5,13 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from app.db import connect
+from app.memberships.reports import router as reports_router
 from app.memberships.router import router as memberships_router
 from app.scheduling.router import router as scheduling_router
 
 app = FastAPI(title="MAI Fitness DB")
 app.include_router(memberships_router)
+app.include_router(reports_router)
 app.include_router(scheduling_router)
 
 logger = logging.getLogger(__name__)
