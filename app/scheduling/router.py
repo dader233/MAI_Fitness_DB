@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -13,6 +13,11 @@ from app.scheduling.bookings import (
     cancel_session_record,
     create_booking_record,
 )
+from app.scheduling.reports import (
+    get_hall_weekly_load,
+    get_trainer_rating,
+    refresh_hall_weekly_load,
+)
 from app.scheduling.schemas import (
     ActivityType,
     ActivityTypeInput,
@@ -20,10 +25,12 @@ from app.scheduling.schemas import (
     BookingInput,
     Hall,
     HallInput,
+    HallWeeklyLoad,
     Session,
     SessionInput,
     Trainer,
     TrainerInput,
+    TrainerRating,
 )
 
 router = APIRouter(prefix="/scheduling", tags=["Расписание"])
@@ -451,3 +458,38 @@ def cancel_booking(booking_id: RecordId) -> DbRow:
 def cancel_session(session_id: RecordId) -> DbRow:
     with connect() as connection:
         return cancel_session_record(connection, session_id)
+
+
+@router.get("/reports/hall-load", response_model=list[HallWeeklyLoad])
+def hall_weekly_load_report(
+        week_from: date | None = None,
+        week_to: date | None = None,
+) -> list[DbRow]:
+    if week_from is not None and week_to is not None and week_from > week_to:
+        raise HTTPException(
+            status_code=422,
+            detail="Начало периода позже окончания",
+        )
+    return get_hall_weekly_load(week_from, week_to)
+
+
+@router.post(
+    "/reports/hall-load/refresh",
+    description="Обновить материализованное представление загрузки залов.",
+)
+def refresh_hall_load() -> dict[str, str]:
+    refresh_hall_weekly_load()
+    return {"status": "refreshed"}
+
+
+@router.get("/reports/trainer-rating", response_model=list[TrainerRating])
+def trainer_rating_report(
+        start_from: datetime,
+        start_to: datetime,
+) -> list[DbRow]:
+    if start_from >= start_to:
+        raise HTTPException(
+            status_code=422,
+            detail="Начало периода должно быть раньше окончания",
+        )
+    return get_trainer_rating(start_from, start_to)

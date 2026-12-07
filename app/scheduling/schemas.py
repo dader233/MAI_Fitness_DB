@@ -1,4 +1,5 @@
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
@@ -104,3 +105,19 @@ class Booking(BaseModel):
     session_id: int
     booked_at: datetime
     status: BookingStatus
+
+
+class HallWeeklyLoad(BaseModel):
+    hall_id: int
+    hall_name: str
+    week_start: date
+    booked_places: int
+    total_places: int
+    load_ratio: Decimal
+
+
+class TrainerRating(BaseModel):
+    trainer_id: int
+    trainer_name: str
+    confirmed_bookings: int
+    rating_place: int
