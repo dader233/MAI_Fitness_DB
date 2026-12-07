@@ -2,7 +2,14 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    model_validator,
+)
 
 from app.db.constants import BIGINT_MAX, INTEGER_MAX
 
@@ -68,6 +75,18 @@ class Hall(BaseModel):
 
 
 class SessionInput(BaseModel):
+    model_config = ConfigDict(json_schema_extra={
+        "examples": [{
+            "trainer_id": 1,
+            "activity_type_id": 1,
+            "hall_id": 1,
+            "start_time": "2026-12-10T18:00:00+03:00",
+            "end_time": "2026-12-10T19:00:00+03:00",
+            "max_participants": 15,
+            "status": "scheduled",
+        }],
+    })
+
     trainer_id: DbId
     activity_type_id: DbId
     hall_id: DbId
@@ -95,6 +114,13 @@ class Session(BaseModel):
 
 
 class BookingInput(BaseModel):
+    model_config = ConfigDict(json_schema_extra={
+        "examples": [{
+            "membership_id": 1,
+            "session_id": 1,
+        }],
+    })
+
     membership_id: DbId
     session_id: DbId
 

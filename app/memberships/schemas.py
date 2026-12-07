@@ -19,6 +19,16 @@ PositiveInteger = Annotated[int, Field(gt=0, le=INTEGER_MAX)]
 
 
 class ClientInput(BaseModel):
+    model_config = ConfigDict(json_schema_extra={
+        "examples": [{
+            "first_name": "Иван",
+            "last_name": "Петров",
+            "birth_date": "1998-05-20",
+            "phone": "+79990000000",
+            "email": "ivan@example.test",
+        }],
+    })
+
     first_name: Name
     last_name: Name
     birth_date: PastDate | None = None
@@ -53,6 +63,16 @@ class Profile(BaseModel):
 
 
 class PlanInput(BaseModel):
+    model_config = ConfigDict(json_schema_extra={
+        "examples": [{
+            "name": "12 посещений",
+            "description": "Абонемент на два месяца",
+            "price": "5000.00",
+            "duration_days": 60,
+            "visit_limit": 12,
+        }],
+    })
+
     name: Name
     description: str | None = None
     price: Price
@@ -71,6 +91,14 @@ class Plan(BaseModel):
 
 
 class PurchaseInput(BaseModel):
+    model_config = ConfigDict(json_schema_extra={
+        "examples": [{
+            "client_id": 1,
+            "plan_id": 1,
+            "payment_method": "card",
+        }],
+    })
+
     client_id: int = Field(gt=0, le=BIGINT_MAX, examples=[1])
     plan_id: int = Field(gt=0, le=BIGINT_MAX, examples=[1])
     payment_method: Annotated[
@@ -127,6 +155,10 @@ class Purchase(BaseModel):
 
 
 class VisitInput(BaseModel):
+    model_config = ConfigDict(json_schema_extra={
+        "examples": [{"membership_id": 1}],
+    })
+
     membership_id: int = Field(gt=0, le=BIGINT_MAX, examples=[1])
 
 

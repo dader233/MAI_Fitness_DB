@@ -5,4 +5,10 @@
 !alembic.ini
 !migrations/
 !migrations/**
+!sql/
+!sql/**
+!performance/
+!performance/**
+!tests/
+!tests/**
 **/__pycache__/

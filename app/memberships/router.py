@@ -15,10 +15,16 @@ from app.memberships.schemas import (
     Visit, VisitInput,
 )
 
-router = APIRouter(tags=["Абонементы"])
+router = APIRouter()
 
 
-@router.post("/clients", response_model=Client, status_code=201, responses=CONFLICT)
+@router.post(
+    "/clients",
+    response_model=Client,
+    status_code=201,
+    responses=CONFLICT,
+    tags=["Абонементы"],
+)
 def create_client(body: ClientInput) -> DbRow:
     return fetch_record("""
         INSERT INTO clients (first_name, last_name, birth_date, phone, email)
@@ -27,7 +33,7 @@ def create_client(body: ClientInput) -> DbRow:
     """, body.model_dump())
 
 
-@router.get("/clients", response_model=list[Client])
+@router.get("/clients", response_model=list[Client], tags=["Абонементы"])
 def list_clients(
         last_name: Search | None = None,
         sort: Literal["client_id", "last_name", "registered_at"] = "client_id",
@@ -43,12 +49,22 @@ def list_clients(
     """, {"last_name": last_name}, sort, order, "client_id", limit, offset)
 
 
-@router.get("/clients/{client_id}", response_model=Client, responses=NOT_FOUND)
+@router.get(
+    "/clients/{client_id}",
+    response_model=Client,
+    responses=NOT_FOUND,
+    tags=["Абонементы"],
+)
 def get_client(client_id: RecordId) -> DbRow:
     return fetch_record("SELECT * FROM clients WHERE client_id = %s", (client_id,))
 
 
-@router.put("/clients/{client_id}", response_model=Client, responses={**NOT_FOUND, **CONFLICT})
+@router.put(
+    "/clients/{client_id}",
+    response_model=Client,
+    responses={**NOT_FOUND, **CONFLICT},
+    tags=["Абонементы"],
+)
 def update_client(client_id: RecordId, body: ClientInput) -> DbRow:
     return fetch_record("""
         UPDATE clients
@@ -59,13 +75,23 @@ def update_client(client_id: RecordId, body: ClientInput) -> DbRow:
     """, {**body.model_dump(), "client_id": client_id})
 
 
-@router.delete("/clients/{client_id}", status_code=204, responses={**NOT_FOUND, **CONFLICT})
+@router.delete(
+    "/clients/{client_id}",
+    status_code=204,
+    responses={**NOT_FOUND, **CONFLICT},
+    tags=["Абонементы"],
+)
 def delete_client(client_id: RecordId) -> None:
     fetch_record("DELETE FROM clients WHERE client_id = %s RETURNING client_id", (client_id,))
 
 
-@router.post("/client-profiles/{client_id}", response_model=Profile, status_code=201,
-             responses={**NOT_FOUND, **CONFLICT})
+@router.post(
+    "/client-profiles/{client_id}",
+    response_model=Profile,
+    status_code=201,
+    responses={**NOT_FOUND, **CONFLICT},
+    tags=["Абонементы"],
+)
 def create_profile(client_id: RecordId, body: ProfileInput) -> DbRow:
     return fetch_record("""
         INSERT INTO client_profiles (client_id, height, weight, fitness_goal, fitness_level)
@@ -75,7 +101,11 @@ def create_profile(client_id: RecordId, body: ProfileInput) -> DbRow:
     """, {**body.model_dump(), "client_id": client_id}, "Клиент не найден")
 
 
-@router.get("/client-profiles", response_model=list[Profile])
+@router.get(
+    "/client-profiles",
+    response_model=list[Profile],
+    tags=["Абонементы"],
+)
 def list_profiles(
         fitness_level: Search | None = None,
         sort: Literal["client_id", "updated_at"] = "client_id",
@@ -91,12 +121,22 @@ def list_profiles(
     """, {"fitness_level": fitness_level}, sort, order, "client_id", limit, offset)
 
 
-@router.get("/client-profiles/{client_id}", response_model=Profile, responses=NOT_FOUND)
+@router.get(
+    "/client-profiles/{client_id}",
+    response_model=Profile,
+    responses=NOT_FOUND,
+    tags=["Абонементы"],
+)
 def get_profile(client_id: RecordId) -> DbRow:
     return fetch_record("SELECT * FROM client_profiles WHERE client_id = %s", (client_id,))
 
 
-@router.put("/client-profiles/{client_id}", response_model=Profile, responses=NOT_FOUND)
+@router.put(
+    "/client-profiles/{client_id}",
+    response_model=Profile,
+    responses=NOT_FOUND,
+    tags=["Абонементы"],
+)
 def update_profile(client_id: RecordId, body: ProfileInput) -> DbRow:
     return fetch_record("""
         UPDATE client_profiles
@@ -107,12 +147,23 @@ def update_profile(client_id: RecordId, body: ProfileInput) -> DbRow:
     """, {**body.model_dump(), "client_id": client_id})
 
 
-@router.delete("/client-profiles/{client_id}", status_code=204, responses=NOT_FOUND)
+@router.delete(
+    "/client-profiles/{client_id}",
+    status_code=204,
+    responses=NOT_FOUND,
+    tags=["Абонементы"],
+)
 def delete_profile(client_id: RecordId) -> None:
     fetch_record("DELETE FROM client_profiles WHERE client_id = %s RETURNING client_id", (client_id,))
 
 
-@router.post("/membership-plans", response_model=Plan, status_code=201, responses=CONFLICT)
+@router.post(
+    "/membership-plans",
+    response_model=Plan,
+    status_code=201,
+    responses=CONFLICT,
+    tags=["Абонементы"],
+)
 def create_plan(body: PlanInput) -> DbRow:
     return fetch_record("""
         INSERT INTO membership_plans (name, description, price, duration_days, visit_limit)
@@ -121,7 +172,11 @@ def create_plan(body: PlanInput) -> DbRow:
     """, body.model_dump())
 
 
-@router.get("/membership-plans", response_model=list[Plan])
+@router.get(
+    "/membership-plans",
+    response_model=list[Plan],
+    tags=["Абонементы"],
+)
 def list_plans(
         name: Search | None = None,
         is_active: bool | None = None,
@@ -139,12 +194,22 @@ def list_plans(
     """, {"name": name, "is_active": is_active}, sort, order, "plan_id", limit, offset)
 
 
-@router.get("/membership-plans/{plan_id}", response_model=Plan, responses=NOT_FOUND)
+@router.get(
+    "/membership-plans/{plan_id}",
+    response_model=Plan,
+    responses=NOT_FOUND,
+    tags=["Абонементы"],
+)
 def get_plan(plan_id: RecordId) -> DbRow:
     return fetch_record("SELECT * FROM membership_plans WHERE plan_id = %s", (plan_id,))
 
 
-@router.put("/membership-plans/{plan_id}", response_model=Plan, responses={**NOT_FOUND, **CONFLICT})
+@router.put(
+    "/membership-plans/{plan_id}",
+    response_model=Plan,
+    responses={**NOT_FOUND, **CONFLICT},
+    tags=["Абонементы"],
+)
 def update_plan(plan_id: RecordId, body: PlanInput) -> DbRow:
     return fetch_record("""
         UPDATE membership_plans
@@ -160,6 +225,7 @@ def update_plan(plan_id: RecordId, body: PlanInput) -> DbRow:
     status_code=204,
     responses=NOT_FOUND,
     description="Деактивировать тариф с сохранением записи и связанных абонементов.",
+    tags=["Абонементы"],
 )
 def deactivate_plan(plan_id: RecordId) -> None:
     fetch_record("""
@@ -177,6 +243,7 @@ def deactivate_plan(plan_id: RecordId) -> None:
         "Ответ содержит абонемент с условиями на момент покупки и запись об успешной оплате."
     ),
     responses={**NOT_FOUND, 409: {"description": "Тариф неактивен или нарушена связь с другой записью"}},
+    tags=["Абонементы"],
 )
 def purchase_membership(body: PurchaseInput) -> Purchase:
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
@@ -224,6 +291,7 @@ def purchase_membership(body: PurchaseInput) -> Purchase:
         404: {"description": "Абонемент не найден"},
         409: {"description": "Абонемент недоступен, лимит исчерпан или уже есть открытое посещение"},
     },
+    tags=["Абонементы"],
 )
 def check_in(body: VisitInput) -> Visit:
     with connect() as connection, connection.cursor(row_factory=dict_row) as cursor:
@@ -260,6 +328,7 @@ def check_in(body: VisitInput) -> Visit:
     response_model=Visit,
     summary="Закрыть посещение",
     responses={404: {"description": "Открытое посещение не найдено"}},
+    tags=["Абонементы"],
 )
 def check_out(body: VisitInput) -> DbRow:
     return fetch_record("""

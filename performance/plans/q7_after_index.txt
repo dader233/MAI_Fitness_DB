@@ -1,0 +1,42 @@
+Sort  (cost=6019.83..6019.87 rows=13 width=75) (actual time=71.435..71.450 rows=140.00 loops=1)
+  Sort Key: ((date_trunc('week'::text, (s.start_time AT TIME ZONE 'Europe/Moscow'::text)))::date), h.name, s.hall_id
+  Sort Method: quicksort  Memory: 34kB
+  Buffers: shared hit=2301
+  ->  Hash Join  (cost=6013.47..6019.59 rows=13 width=75) (actual time=71.220..71.361 rows=140.00 loops=1)
+        Hash Cond: (s.hall_id = h.hall_id)
+        Buffers: shared hit=2301
+        ->  HashAggregate  (cost=6012.24..6014.87 rows=263 width=28) (actual time=71.150..71.190 rows=140.00 loops=1)
+              Group Key: s.hall_id, (date_trunc('week'::text, (s.start_time AT TIME ZONE 'Europe/Moscow'::text)))::date
+              Batches: 1  Memory Usage: 56kB
+              Buffers: shared hit=2300
+              ->  HashAggregate  (cost=5907.08..5959.66 rows=2629 width=36) (actual time=67.433..70.324 rows=2633.00 loops=1)
+                    Group Key: s.session_id
+                    Batches: 1  Memory Usage: 345kB
+                    Buffers: shared hit=2300
+                    ->  Hash Right Join  (cost=392.11..5671.04 rows=31473 width=46) (actual time=11.544..58.309 rows=31561.00 loops=1)
+                          Hash Cond: (b.session_id = s.session_id)
+                          Buffers: shared hit=2300
+                          ->  Seq Scan on bookings b  (cost=0.00..4650.29 rows=239429 width=26) (actual time=0.017..18.501 rows=239429.00 loops=1)
+                                Buffers: shared hit=2256
+                          ->  Hash  (cost=359.25..359.25 rows=2629 width=28) (actual time=1.633..1.635 rows=2633.00 loops=1)
+                                Buckets: 4096  Batches: 1  Memory Usage: 187kB
+                                Buffers: shared hit=44
+                                ->  Bitmap Heap Scan on sessions s  (cost=71.96..359.25 rows=2629 width=28) (actual time=0.189..1.087 rows=2633.00 loops=1)
+                                      Recheck Cond: ((start_time >= '2026-09-08 00:00:00+03'::timestamp with time zone) AND (start_time < '2026-12-08 00:00:00+03'::timestamp with time zone))
+                                      Filter: ((status)::text = ANY ('{scheduled,completed}'::text[]))
+                                      Rows Removed by Filter: 74
+                                      Heap Blocks: exact=32
+                                      Buffers: shared hit=44
+                                      ->  Bitmap Index Scan on sessions_start_time_idx  (cost=0.00..71.31 rows=2702 width=0) (actual time=0.158..0.159 rows=2707.00 loops=1)
+                                            Index Cond: ((start_time >= '2026-09-08 00:00:00+03'::timestamp with time zone) AND (start_time < '2026-12-08 00:00:00+03'::timestamp with time zone))
+                                            Index Searches: 1
+                                            Buffers: shared hit=12
+        ->  Hash  (cost=1.10..1.10 rows=10 width=23) (actual time=0.052..0.053 rows=10.00 loops=1)
+              Buckets: 1024  Batches: 1  Memory Usage: 9kB
+              Buffers: shared hit=1
+              ->  Seq Scan on halls h  (cost=0.00..1.10 rows=10 width=23) (actual time=0.041..0.044 rows=10.00 loops=1)
+                    Buffers: shared hit=1
+Planning:
+  Buffers: shared hit=28 read=6
+Planning Time: 1.024 ms
+Execution Time: 71.760 ms
