@@ -42,5 +42,48 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  prepare-tests:
+    profiles: [test]
+    build: .
+    command: [python, -m, tests.prepare_test_db]
+    environment:
+      DB_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      APP_DB_USER: ${APP_DB_USER}
+      TEST_POSTGRES_DB: ${TEST_POSTGRES_DB:-}
+      TEST_POSTGRES_USER: ${TEST_POSTGRES_USER:-}
+      TEST_POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-}
+      TEST_APP_DB_USER: ${TEST_APP_DB_USER:-}
+      TEST_APP_DB_PASSWORD: ${TEST_APP_DB_PASSWORD:-}
+    volumes:
+      - ./tests:/project/tests:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  tests:
+    profiles: [test]
+    build: .
+    command: [sh, -c, "alembic upgrade head && python -m unittest discover -v"]
+    environment:
+      DB_HOST: db
+      DB_NAME: ${TEST_POSTGRES_DB:-}
+      DB_USER: ${TEST_APP_DB_USER:-}
+      DB_PASSWORD: ${TEST_APP_DB_PASSWORD:-}
+      TEST_DB_NAME: ${TEST_POSTGRES_DB:-}
+      TEST_DB_USER: ${TEST_POSTGRES_USER:-}
+      TEST_DB_PASSWORD: ${TEST_POSTGRES_PASSWORD:-}
+      POSTGRES_DB: ${TEST_POSTGRES_DB:-}
+      POSTGRES_USER: ${TEST_POSTGRES_USER:-}
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:-}
+      APP_DB_USER: ${TEST_APP_DB_USER:-}
+    volumes:
+      - ./tests:/project/tests:ro
+    depends_on:
+      prepare-tests:
+        condition: service_completed_successfully
+
 volumes:
   db_data:
